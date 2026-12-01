@@ -25,6 +25,17 @@ import (
 // Terraform-ish convention most operators already have in muscle memory.
 const DefaultCacheRoot = "~/.sc/plugins"
 
+// githubReleaseBase is the host prefix for release-asset downloads. A var, not
+// a const, so tests can point the fetch at an httptest server and exercise the
+// real resolveExpectedSHA / resolveGithubRelease code paths instead of
+// re-implementing their URL construction. Never reassigned in production.
+var githubReleaseBase = "https://github.com"
+
+// releaseAssetURL builds the download URL for one asset of a pinned release.
+func releaseAssetURL(repository, version, asset string) string {
+	return fmt.Sprintf("%s/%s/releases/download/%s/%s", githubReleaseBase, repository, version, asset)
+}
+
 // ResolveBinaryPath resolves a PluginSpec to a concrete executable binary
 // path on disk. Supported modes:
 //
@@ -116,7 +127,7 @@ func resolveGithubRelease(spec api.PluginSpec, cacheRoot string) (string, error)
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
 
-	url := fmt.Sprintf("https://github.com/%s/releases/download/%s/%s", src.Repository, src.Version, binName)
+	url := releaseAssetURL(src.Repository, src.Version, binName)
 	if err := downloadFile(url, tmpPath); err != nil {
 		return "", errors.Wrapf(err, "download %q", url)
 	}
@@ -164,12 +175,27 @@ func resolveExpectedSHA(spec api.PluginSpec, binName string) (string, error) {
 		return strings.TrimSpace(spec.SHA256), nil
 	}
 	// Try to fetch sha256sums.txt from the release.
-	url := fmt.Sprintf("https://github.com/%s/releases/download/%s/sha256sums.txt", spec.Source.Repository, spec.Source.Version)
+	url := releaseAssetURL(spec.Source.Repository, spec.Source.Version, "sha256sums.txt")
 	body, err := httpGet(url)
 	if err != nil {
-		// Not an error — operator may have omitted sha256sums.txt. SC proceeds
-		// without the integrity check and logs a WARN at spawn time.
-		return "", nil
+		// A release that genuinely carries no sha256sums.txt answers 404, and
+		// that stays tolerated: SC proceeds without the integrity check and
+		// logs a WARN at spawn time (D10).
+		//
+		// Anything else is NOT read as "absent". A 500 or an exhausted retry
+		// budget means we could not tell whether the release publishes a
+		// checksum, and defaulting to "no checksum" there would silently
+		// downgrade integrity verification exactly when the network is
+		// misbehaving — the one moment a truncated or substituted binary is
+		// most plausible. Same principle as api.ErrServerDescriptorInvalid: a
+		// thing we failed to READ is never treated as a thing that is not
+		// THERE. Re-run the deploy; a real blip clears inside the retry
+		// budget above.
+		if errors.Is(err, errReleaseAssetNotFound) {
+			return "", nil
+		}
+		return "", errors.Wrapf(err, "resolve sha256sums.txt for %s@%s (refusing to skip the integrity check on an inconclusive fetch; re-run if this was transient)",
+			spec.Source.Repository, spec.Source.Version)
 	}
 	for _, line := range strings.Split(string(body), "\n") {
 		line = strings.TrimSpace(line)
@@ -252,39 +278,67 @@ func fileSHA256(path string) (string, error) {
 // this fix is orthogonal — about the first-ever fetch, not repeat lookups).
 const downloadFileHTTPTimeout = 15 * time.Minute
 
+// downloadFile fetches url into dst, retrying transient failures. See
+// fetch_retry.go for what counts as transient and why.
+//
+// Each attempt re-creates dst from zero rather than resuming: a retry here
+// follows either a non-200 (no body written) or a mid-stream error (a partial
+// body that must not be kept), and the caller verifies the result by sha256
+// anyway. Range-resume would add a correctness burden for no benefit at these
+// sizes.
 func downloadFile(url, dst string) error {
 	client := &http.Client{Timeout: downloadFileHTTPTimeout}
-	resp, err := client.Get(url) //nolint:noctx // allow — tool-level call
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return errors.Errorf("GET %s: HTTP %d", url, resp.StatusCode)
-	}
-	f, err := os.Create(dst)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	if _, err := io.Copy(f, resp.Body); err != nil {
-		_ = os.Remove(dst)
-		return err
-	}
-	return nil
+	return doWithRetry(fmt.Sprintf("download %s", url), func() (bool, time.Duration, error) {
+		resp, err := client.Get(url) //nolint:noctx // allow — tool-level call
+		if err != nil {
+			return retryableFetchError(err), 0, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			delay, _ := retryAfter(resp)
+			return retryableStatus(resp.StatusCode), delay, statusError(url, resp.StatusCode)
+		}
+		f, err := os.Create(dst)
+		if err != nil {
+			// A local filesystem failure is not a transport blip.
+			return false, 0, err
+		}
+		defer f.Close()
+		if _, err := io.Copy(f, resp.Body); err != nil {
+			// The stream died after the headers. Drop the partial file so a
+			// retry — or a give-up — never leaves truncated bytes behind for
+			// the checksum step to hash.
+			_ = os.Remove(dst)
+			return retryableFetchError(err), 0, err
+		}
+		return false, 0, nil
+	})
 }
 
 func httpGet(url string) ([]byte, error) {
 	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Get(url) //nolint:noctx
+	var body []byte
+	err := doWithRetry(fmt.Sprintf("GET %s", url), func() (bool, time.Duration, error) {
+		resp, err := client.Get(url) //nolint:noctx
+		if err != nil {
+			return retryableFetchError(err), 0, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			delay, _ := retryAfter(resp)
+			return retryableStatus(resp.StatusCode), delay, statusError(url, resp.StatusCode)
+		}
+		b, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return retryableFetchError(err), 0, err
+		}
+		body = b
+		return false, 0, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, errors.Errorf("GET %s: HTTP %d", url, resp.StatusCode)
-	}
-	return io.ReadAll(resp.Body)
+	return body, nil
 }
 
 func expandHome(path string) (string, error) {
