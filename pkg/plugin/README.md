@@ -254,7 +254,7 @@ As of 2026-11-13: `sc-plugin-{aws,cloudflare,cloudru,gcp,mongodb,mws,yandex}` pl
 ### What a `ComputeProcess` can see about the consumer
 
 A compute processor fires once per consumer that lists your resource in
-`uses:`, and four request fields describe four different things. Reaching
+`uses:`, and five request fields describe five different things. Reaching
 for the wrong one is the usual cause of "the plugin can't find X":
 
 | Field | Decoder | Carries |
@@ -263,6 +263,7 @@ for the wrong one is the usual cause of "the plugin can't find X":
 | `component_raw = 9` | `runtime.ComponentRawFromComputeProcessRequest` | YOUR component's own operator config, post-`ComponentDefaults` merge |
 | `compute_env_vars = 10` | `runtime.WithIncomingEnvVars(req)` | What PRIOR siblings in the same `uses:` list emitted. Order matters — see below |
 | `client_descriptor_json = 11` | `runtime.ClientDescriptorFromComputeProcessRequest` (typed) or `…RawFromComputeProcessRequest` (map) | What the CONSUMER declared in its own client.yaml: chosen template, compute shape, scaling bounds, schedules, its `uses:` list, its own `healthcheck:` |
+| `template_type = 12` | `req.GetTemplateType()` | The server.yaml TYPE of the template the consumer deploys onto (`gcp-gke-autopilot`, `ecs-fargate`, ...), resolved by core including the parent's per-env template fallback. Use this, not the template NAME, to tell the consumer's cloud. Empty on a Component's own `uses:` wiring inside a parent provision. No other template config crosses |
 
 #### Deploy identity: `deploy_version`, `deploy_commit`, `deploy_repository`
 

@@ -12,8 +12,9 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/pkg/errors"
-	sdk "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 	"github.com/samber/lo"
+
+	sdk "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 
 	"github.com/simple-container-com/api/pkg/api"
 	"github.com/simple-container-com/api/pkg/api/logger/color"
@@ -84,16 +85,7 @@ func (p *pulumi) deployStackProgram(stack api.Stack, params api.StackParams, par
 		}
 
 		stackClientDesc := stack.Client.Stacks[params.Environment]
-		parentEnv := params.Environment
-		// if parentEnv is specified, use it instead of stack's environment
-		if stackClientDesc.ParentEnv != "" {
-			parentEnv = stackClientDesc.ParentEnv
-		}
-
-		templateName := stack.Server.Resources.Resources[parentEnv].Template
-		if stackClientDesc.Template != "" {
-			templateName = stackClientDesc.Template
-		}
+		parentEnv, templateName := deployTemplateName(stack, params.Environment)
 		if templateName == "" {
 			return errors.Errorf("no template configured for stack %q in env %q", parentStack, params.Environment)
 		}
@@ -239,6 +231,25 @@ func (p *pulumi) deployStackProgram(stack api.Stack, params api.StackParams, par
 		ctx.Export(fmt.Sprintf("%s-%s-outcome", params.StackName, params.Environment), deployOut)
 		return nil
 	}
+}
+
+// deployTemplateName resolves which parent template a client deploy targets,
+// and the parent environment it is read from: the client.yaml `template:` when
+// set, else the parent's `resources.<parentEnv>.template`. `parentEnv:` in
+// client.yaml overrides the stack's own environment. The descriptor read under
+// this name is what ComputeProcess's template_type is taken from, so the
+// fallback applies there too.
+func deployTemplateName(stack api.Stack, env string) (parentEnv, templateName string) {
+	stackClientDesc := stack.Client.Stacks[env]
+	parentEnv = env
+	if stackClientDesc.ParentEnv != "" {
+		parentEnv = stackClientDesc.ParentEnv
+	}
+	templateName = stack.Server.Resources.Resources[parentEnv].Template
+	if stackClientDesc.Template != "" {
+		templateName = stackClientDesc.Template
+	}
+	return parentEnv, templateName
 }
 
 type dependencyResourceParams struct {

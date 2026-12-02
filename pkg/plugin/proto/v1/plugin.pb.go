@@ -1019,8 +1019,16 @@ type SchemaResponse struct {
 	// the account's real values. Removes the operator's
 	// `env.BACKUP_ECS_SUBNETS`/`BACKUP_ECS_SECURITY_GROUPS` writeout.
 	SupportsPreProvision bool `protobuf:"varint,17,opt,name=supports_pre_provision,json=supportsPreProvision,proto3" json:"supports_pre_provision,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Per-Component-resource-type top-level config keys that only the
+	// plugin's Provision reads and its ComputeProcess never does: operator
+	// passwords, scheduler tokens, alert channel tokens. On a client
+	// deploy SC core neither requires their `${secret:...}` placeholders
+	// to resolve nor forwards them to ComputeProcess, so a consumer's
+	// secret scope needs only what the consumer side reads (e.g.
+	// `signingKey`). Unset keeps every key consumer-visible.
+	ComponentProvisionOnlyFields map[string]*StringList `protobuf:"bytes,20,rep,name=component_provision_only_fields,json=componentProvisionOnlyFields,proto3" json:"component_provision_only_fields,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *SchemaResponse) Reset() {
@@ -1184,6 +1192,13 @@ func (x *SchemaResponse) GetSupportsPreProvision() bool {
 		return x.SupportsPreProvision
 	}
 	return false
+}
+
+func (x *SchemaResponse) GetComponentProvisionOnlyFields() map[string]*StringList {
+	if x != nil {
+		return x.ComponentProvisionOnlyFields
+	}
+	return nil
 }
 
 // StringList is a repeated-string wrapper so `component_allowed_overrides`
@@ -2049,8 +2064,24 @@ type ComputeProcessRequest struct {
 	// decoders skip it. Opt-in plugin-side via
 	// `runtime.ClientDescriptorFromComputeProcessRequest`.
 	ClientDescriptorJson []byte `protobuf:"bytes,11,opt,name=client_descriptor_json,json=clientDescriptorJson,proto3" json:"client_descriptor_json,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// The server.yaml TYPE of the template the consuming stack deploys
+	// onto (`gcp-gke-autopilot`, `ecs-fargate`, `kubernetes-cloudrun`,
+	// ...), resolved by core the same way the deploy itself resolves it:
+	// the client.yaml `template:` if set, else the parent's
+	// `resources.<env>.template`. The template NAME in
+	// client_descriptor_json is operator-chosen and says nothing reliable
+	// about the cloud; the type does.
+	//
+	// Only the type crosses, never the rest of the template descriptor:
+	// the parent's template stack output can hold resolved credentials,
+	// and a ComputeProcessor has no business seeing them.
+	//
+	// Empty when the ComputeProcess call is not part of a client-stack
+	// deploy (a Component's own `uses:` wiring inside the parent's
+	// provision has no consumer template). Older plugins ignore it.
+	TemplateType  string `protobuf:"bytes,12,opt,name=template_type,json=templateType,proto3" json:"template_type,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ComputeProcessRequest) Reset() {
@@ -2158,6 +2189,13 @@ func (x *ComputeProcessRequest) GetClientDescriptorJson() []byte {
 		return x.ClientDescriptorJson
 	}
 	return nil
+}
+
+func (x *ComputeProcessRequest) GetTemplateType() string {
+	if x != nil {
+		return x.TemplateType
+	}
+	return ""
 }
 
 // PluginInvokeRequest is the capability-dispatch envelope on
@@ -5217,7 +5255,7 @@ const file_v1_plugin_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
 	"\x05value\x18\x02 \x01(\v2\x18.sc.plugin.v1.InputValueR\x05value:\x028\x01\"D\n" +
 	"\rSchemaRequest\x123\n" +
-	"\x06header\x18\x01 \x01(\v2\x1b.sc.plugin.v1.RequestHeaderR\x06header\"\x8d\v\n" +
+	"\x06header\x18\x01 \x01(\v2\x1b.sc.plugin.v1.RequestHeaderR\x06header\"\x80\r\n" +
 	"\x0eSchemaResponse\x12%\n" +
 	"\x0eplugin_version\x18\x01 \x01(\tR\rpluginVersion\x12%\n" +
 	"\x0eprovider_types\x18\x02 \x03(\tR\rproviderTypes\x12%\n" +
@@ -5240,7 +5278,8 @@ const file_v1_plugin_proto_rawDesc = "" +
 	"\x12component_defaults\x18\x0f \x03(\v23.sc.plugin.v1.SchemaResponse.ComponentDefaultsEntryR\x11componentDefaults\x12+\n" +
 	"\x11peer_capabilities\x18\x10 \x03(\tR\x10peerCapabilities\x12p\n" +
 	"\x18component_secret_env_map\x18\x12 \x03(\v27.sc.plugin.v1.SchemaResponse.ComponentSecretEnvMapEntryR\x15componentSecretEnvMap\x124\n" +
-	"\x16supports_pre_provision\x18\x11 \x01(\bR\x14supportsPreProvision\x1af\n" +
+	"\x16supports_pre_provision\x18\x11 \x01(\bR\x14supportsPreProvision\x12\x85\x01\n" +
+	"\x1fcomponent_provision_only_fields\x18\x14 \x03(\v2>.sc.plugin.v1.SchemaResponse.ComponentProvisionOnlyFieldsEntryR\x1ccomponentProvisionOnlyFields\x1af\n" +
 	"\x1eComponentAllowedOverridesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
 	"\x05value\x18\x02 \x01(\v2\x18.sc.plugin.v1.StringListR\x05value:\x028\x01\x1aD\n" +
@@ -5249,7 +5288,10 @@ const file_v1_plugin_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\x1aa\n" +
 	"\x1aComponentSecretEnvMapEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12-\n" +
-	"\x05value\x18\x02 \x01(\v2\x17.sc.plugin.v1.StringMapR\x05value:\x028\x01\"$\n" +
+	"\x05value\x18\x02 \x01(\v2\x17.sc.plugin.v1.StringMapR\x05value:\x028\x01\x1ai\n" +
+	"!ComponentProvisionOnlyFieldsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
+	"\x05value\x18\x02 \x01(\v2\x18.sc.plugin.v1.StringListR\x05value:\x028\x01\"$\n" +
 	"\n" +
 	"StringList\x12\x16\n" +
 	"\x06values\x18\x01 \x03(\tR\x06values\"\x87\x01\n" +
@@ -5326,7 +5368,7 @@ const file_v1_plugin_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
 	"\x05value\x18\x02 \x01(\v2\x18.sc.plugin.v1.InputValueR\x05value:\x028\x01\"5\n" +
 	"\x10ProviderResponse\x12!\n" +
-	"\fprovider_urn\x18\x01 \x01(\tR\vproviderUrn\"\x8d\x06\n" +
+	"\fprovider_urn\x18\x01 \x01(\tR\vproviderUrn\"\xb2\x06\n" +
 	"\x15ComputeProcessRequest\x123\n" +
 	"\x06header\x18\x01 \x01(\v2\x1b.sc.plugin.v1.RequestHeaderR\x06header\x12#\n" +
 	"\rresource_type\x18\x02 \x01(\tR\fresourceType\x12#\n" +
@@ -5340,7 +5382,8 @@ const file_v1_plugin_proto_rawDesc = "" +
 	"\rcomponent_raw\x18\t \x01(\fR\fcomponentRaw\x12J\n" +
 	"\x10compute_env_vars\x18\n" +
 	" \x03(\v2 .sc.plugin.v1.ComputeEnvVariableR\x0ecomputeEnvVars\x124\n" +
-	"\x16client_descriptor_json\x18\v \x01(\fR\x14clientDescriptorJson\x1aS\n" +
+	"\x16client_descriptor_json\x18\v \x01(\fR\x14clientDescriptorJson\x12#\n" +
+	"\rtemplate_type\x18\f \x01(\tR\ftemplateType\x1aS\n" +
 	"\vInputsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
 	"\x05value\x18\x02 \x01(\v2\x18.sc.plugin.v1.InputValueR\x05value:\x028\x01\x1aD\n" +
@@ -5636,7 +5679,7 @@ func file_v1_plugin_proto_rawDescGZIP() []byte {
 }
 
 var file_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 80)
+var file_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 81)
 var file_v1_plugin_proto_goTypes = []any{
 	(TemplateExtensionKind)(0),                 // 0: sc.plugin.v1.TemplateExtensionKind
 	(LogSeverity)(0),                           // 1: sc.plugin.v1.LogSeverity
@@ -5700,151 +5743,154 @@ var file_v1_plugin_proto_goTypes = []any{
 	nil,                                        // 59: sc.plugin.v1.SchemaResponse.ComponentAllowedOverridesEntry
 	nil,                                        // 60: sc.plugin.v1.SchemaResponse.ComponentDefaultsEntry
 	nil,                                        // 61: sc.plugin.v1.SchemaResponse.ComponentSecretEnvMapEntry
-	nil,                                        // 62: sc.plugin.v1.StringMap.EntriesEntry
-	nil,                                        // 63: sc.plugin.v1.InitStateStoreRequest.ConfigEntry
-	nil,                                        // 64: sc.plugin.v1.InitStateStoreResponse.EnvEntry
-	nil,                                        // 65: sc.plugin.v1.InitSecretsProviderRequest.ConfigEntry
-	nil,                                        // 66: sc.plugin.v1.InitSecretsProviderResponse.EnvEntry
-	nil,                                        // 67: sc.plugin.v1.ProviderRequest.InputsEntry
-	nil,                                        // 68: sc.plugin.v1.ComputeProcessRequest.InputsEntry
-	nil,                                        // 69: sc.plugin.v1.ComputeProcessRequest.DependencyOutputsEntry
-	nil,                                        // 70: sc.plugin.v1.ComputeProcessResponse.EnvEntry
-	nil,                                        // 71: sc.plugin.v1.ComputeProcessResponse.PlaceholdersEntry
-	nil,                                        // 72: sc.plugin.v1.ConvertStackConfigRequest.StackConfigEntry
-	nil,                                        // 73: sc.plugin.v1.ConvertStackConfigRequest.TemplateConfigEntry
-	nil,                                        // 74: sc.plugin.v1.ConvertStackConfigResponse.InputEntry
-	nil,                                        // 75: sc.plugin.v1.TemplateExtension.ValuesEntry
-	nil,                                        // 76: sc.plugin.v1.ProvisionRegistrarRequest.ConfigEntry
-	nil,                                        // 77: sc.plugin.v1.PreDestroyRequest.StackOutputsEntry
-	nil,                                        // 78: sc.plugin.v1.ProvisionRequest.InputsEntry
-	nil,                                        // 79: sc.plugin.v1.ProvisionRequest.DependencyOutputsEntry
-	nil,                                        // 80: sc.plugin.v1.ProvisionResponse.OutputsEntry
-	nil,                                        // 81: sc.plugin.v1.ProvisionResponse.EnvEntry
+	nil,                                        // 62: sc.plugin.v1.SchemaResponse.ComponentProvisionOnlyFieldsEntry
+	nil,                                        // 63: sc.plugin.v1.StringMap.EntriesEntry
+	nil,                                        // 64: sc.plugin.v1.InitStateStoreRequest.ConfigEntry
+	nil,                                        // 65: sc.plugin.v1.InitStateStoreResponse.EnvEntry
+	nil,                                        // 66: sc.plugin.v1.InitSecretsProviderRequest.ConfigEntry
+	nil,                                        // 67: sc.plugin.v1.InitSecretsProviderResponse.EnvEntry
+	nil,                                        // 68: sc.plugin.v1.ProviderRequest.InputsEntry
+	nil,                                        // 69: sc.plugin.v1.ComputeProcessRequest.InputsEntry
+	nil,                                        // 70: sc.plugin.v1.ComputeProcessRequest.DependencyOutputsEntry
+	nil,                                        // 71: sc.plugin.v1.ComputeProcessResponse.EnvEntry
+	nil,                                        // 72: sc.plugin.v1.ComputeProcessResponse.PlaceholdersEntry
+	nil,                                        // 73: sc.plugin.v1.ConvertStackConfigRequest.StackConfigEntry
+	nil,                                        // 74: sc.plugin.v1.ConvertStackConfigRequest.TemplateConfigEntry
+	nil,                                        // 75: sc.plugin.v1.ConvertStackConfigResponse.InputEntry
+	nil,                                        // 76: sc.plugin.v1.TemplateExtension.ValuesEntry
+	nil,                                        // 77: sc.plugin.v1.ProvisionRegistrarRequest.ConfigEntry
+	nil,                                        // 78: sc.plugin.v1.PreDestroyRequest.StackOutputsEntry
+	nil,                                        // 79: sc.plugin.v1.ProvisionRequest.InputsEntry
+	nil,                                        // 80: sc.plugin.v1.ProvisionRequest.DependencyOutputsEntry
+	nil,                                        // 81: sc.plugin.v1.ProvisionResponse.OutputsEntry
+	nil,                                        // 82: sc.plugin.v1.ProvisionResponse.EnvEntry
 }
 var file_v1_plugin_proto_depIdxs = []int32{
-	57, // 0: sc.plugin.v1.RequestHeader.provider_urns:type_name -> sc.plugin.v1.RequestHeader.ProviderUrnsEntry
-	4,  // 1: sc.plugin.v1.InputValue.list_value:type_name -> sc.plugin.v1.InputList
-	5,  // 2: sc.plugin.v1.InputValue.map_value:type_name -> sc.plugin.v1.InputMap
-	3,  // 3: sc.plugin.v1.InputList.items:type_name -> sc.plugin.v1.InputValue
-	58, // 4: sc.plugin.v1.InputMap.fields:type_name -> sc.plugin.v1.InputMap.FieldsEntry
-	2,  // 5: sc.plugin.v1.SchemaRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	12, // 6: sc.plugin.v1.SchemaResponse.pulumi_plugins:type_name -> sc.plugin.v1.PulumiPluginRequirement
-	10, // 7: sc.plugin.v1.SchemaResponse.vm_drivers:type_name -> sc.plugin.v1.VmDriverSpec
-	59, // 8: sc.plugin.v1.SchemaResponse.component_allowed_overrides:type_name -> sc.plugin.v1.SchemaResponse.ComponentAllowedOverridesEntry
-	60, // 9: sc.plugin.v1.SchemaResponse.component_defaults:type_name -> sc.plugin.v1.SchemaResponse.ComponentDefaultsEntry
-	61, // 10: sc.plugin.v1.SchemaResponse.component_secret_env_map:type_name -> sc.plugin.v1.SchemaResponse.ComponentSecretEnvMapEntry
-	62, // 11: sc.plugin.v1.StringMap.entries:type_name -> sc.plugin.v1.StringMap.EntriesEntry
-	11, // 12: sc.plugin.v1.VmDriverSpec.capabilities:type_name -> sc.plugin.v1.VmCapabilities
-	2,  // 13: sc.plugin.v1.InitStateStoreRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	63, // 14: sc.plugin.v1.InitStateStoreRequest.config:type_name -> sc.plugin.v1.InitStateStoreRequest.ConfigEntry
-	64, // 15: sc.plugin.v1.InitStateStoreResponse.env:type_name -> sc.plugin.v1.InitStateStoreResponse.EnvEntry
-	2,  // 16: sc.plugin.v1.InitSecretsProviderRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	65, // 17: sc.plugin.v1.InitSecretsProviderRequest.config:type_name -> sc.plugin.v1.InitSecretsProviderRequest.ConfigEntry
-	66, // 18: sc.plugin.v1.InitSecretsProviderResponse.env:type_name -> sc.plugin.v1.InitSecretsProviderResponse.EnvEntry
-	2,  // 19: sc.plugin.v1.ProviderRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	67, // 20: sc.plugin.v1.ProviderRequest.inputs:type_name -> sc.plugin.v1.ProviderRequest.InputsEntry
-	2,  // 21: sc.plugin.v1.ComputeProcessRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	68, // 22: sc.plugin.v1.ComputeProcessRequest.inputs:type_name -> sc.plugin.v1.ComputeProcessRequest.InputsEntry
-	69, // 23: sc.plugin.v1.ComputeProcessRequest.dependency_outputs:type_name -> sc.plugin.v1.ComputeProcessRequest.DependencyOutputsEntry
-	27, // 24: sc.plugin.v1.ComputeProcessRequest.compute_env_vars:type_name -> sc.plugin.v1.ComputeEnvVariable
-	2,  // 25: sc.plugin.v1.PluginInvokeRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	2,  // 26: sc.plugin.v1.PreProvisionRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	28, // 27: sc.plugin.v1.PreProvisionResponse.tpl_extensions:type_name -> sc.plugin.v1.TemplateExtension
-	27, // 28: sc.plugin.v1.PreProvisionResponse.env_vars:type_name -> sc.plugin.v1.ComputeEnvVariable
-	70, // 29: sc.plugin.v1.ComputeProcessResponse.env:type_name -> sc.plugin.v1.ComputeProcessResponse.EnvEntry
-	71, // 30: sc.plugin.v1.ComputeProcessResponse.placeholders:type_name -> sc.plugin.v1.ComputeProcessResponse.PlaceholdersEntry
-	27, // 31: sc.plugin.v1.ComputeProcessResponse.env_vars:type_name -> sc.plugin.v1.ComputeEnvVariable
-	28, // 32: sc.plugin.v1.ComputeProcessResponse.tpl_extensions:type_name -> sc.plugin.v1.TemplateExtension
-	2,  // 33: sc.plugin.v1.ConvertStackConfigRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	72, // 34: sc.plugin.v1.ConvertStackConfigRequest.stack_config:type_name -> sc.plugin.v1.ConvertStackConfigRequest.StackConfigEntry
-	73, // 35: sc.plugin.v1.ConvertStackConfigRequest.template_config:type_name -> sc.plugin.v1.ConvertStackConfigRequest.TemplateConfigEntry
-	74, // 36: sc.plugin.v1.ConvertStackConfigResponse.input:type_name -> sc.plugin.v1.ConvertStackConfigResponse.InputEntry
-	0,  // 37: sc.plugin.v1.TemplateExtension.kind:type_name -> sc.plugin.v1.TemplateExtensionKind
-	75, // 38: sc.plugin.v1.TemplateExtension.values:type_name -> sc.plugin.v1.TemplateExtension.ValuesEntry
-	2,  // 39: sc.plugin.v1.ProvisionRegistrarRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	76, // 40: sc.plugin.v1.ProvisionRegistrarRequest.config:type_name -> sc.plugin.v1.ProvisionRegistrarRequest.ConfigEntry
-	2,  // 41: sc.plugin.v1.NewDnsRecordRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	2,  // 42: sc.plugin.v1.NewOverrideHeaderRuleRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	34, // 43: sc.plugin.v1.NewOverrideHeaderRuleRequest.basic_auth:type_name -> sc.plugin.v1.BasicAuthMsg
-	35, // 44: sc.plugin.v1.NewOverrideHeaderRuleRequest.override_pages:type_name -> sc.plugin.v1.OverridePagesMsg
-	2,  // 45: sc.plugin.v1.ProvisionDomainForEndpointRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	2,  // 46: sc.plugin.v1.PreDestroyRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	77, // 47: sc.plugin.v1.PreDestroyRequest.stack_outputs:type_name -> sc.plugin.v1.PreDestroyRequest.StackOutputsEntry
-	2,  // 48: sc.plugin.v1.ProvisionRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	78, // 49: sc.plugin.v1.ProvisionRequest.inputs:type_name -> sc.plugin.v1.ProvisionRequest.InputsEntry
-	79, // 50: sc.plugin.v1.ProvisionRequest.dependency_outputs:type_name -> sc.plugin.v1.ProvisionRequest.DependencyOutputsEntry
-	27, // 51: sc.plugin.v1.ProvisionRequest.compute_env_vars:type_name -> sc.plugin.v1.ComputeEnvVariable
-	80, // 52: sc.plugin.v1.ProvisionResponse.outputs:type_name -> sc.plugin.v1.ProvisionResponse.OutputsEntry
-	81, // 53: sc.plugin.v1.ProvisionResponse.env:type_name -> sc.plugin.v1.ProvisionResponse.EnvEntry
-	2,  // 54: sc.plugin.v1.VmHostsRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	44, // 55: sc.plugin.v1.VmHostsRequest.ports:type_name -> sc.plugin.v1.VmPortRange
-	46, // 56: sc.plugin.v1.VmHostsResponse.hosts:type_name -> sc.plugin.v1.VmHostFacts
-	47, // 57: sc.plugin.v1.VmHostFacts.address:type_name -> sc.plugin.v1.OutputValue
-	47, // 58: sc.plugin.v1.VmHostFacts.private_key:type_name -> sc.plugin.v1.OutputValue
-	47, // 59: sc.plugin.v1.VmHostFacts.private_key_password:type_name -> sc.plugin.v1.OutputValue
-	47, // 60: sc.plugin.v1.VmHostFacts.host_key:type_name -> sc.plugin.v1.OutputValue
-	48, // 61: sc.plugin.v1.OutputValue.ref:type_name -> sc.plugin.v1.ResourcePropertyRef
-	1,  // 62: sc.plugin.v1.PluginLogEvent.severity:type_name -> sc.plugin.v1.LogSeverity
-	3,  // 63: sc.plugin.v1.InputMap.FieldsEntry.value:type_name -> sc.plugin.v1.InputValue
-	8,  // 64: sc.plugin.v1.SchemaResponse.ComponentAllowedOverridesEntry.value:type_name -> sc.plugin.v1.StringList
-	9,  // 65: sc.plugin.v1.SchemaResponse.ComponentSecretEnvMapEntry.value:type_name -> sc.plugin.v1.StringMap
-	3,  // 66: sc.plugin.v1.InitStateStoreRequest.ConfigEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,  // 67: sc.plugin.v1.InitStateStoreResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,  // 68: sc.plugin.v1.InitSecretsProviderRequest.ConfigEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,  // 69: sc.plugin.v1.InitSecretsProviderResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,  // 70: sc.plugin.v1.ProviderRequest.InputsEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,  // 71: sc.plugin.v1.ComputeProcessRequest.InputsEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,  // 72: sc.plugin.v1.ComputeProcessResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,  // 73: sc.plugin.v1.ConvertStackConfigRequest.StackConfigEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,  // 74: sc.plugin.v1.ConvertStackConfigRequest.TemplateConfigEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,  // 75: sc.plugin.v1.ConvertStackConfigResponse.InputEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,  // 76: sc.plugin.v1.ProvisionRegistrarRequest.ConfigEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,  // 77: sc.plugin.v1.ProvisionRequest.InputsEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,  // 78: sc.plugin.v1.ProvisionResponse.OutputsEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,  // 79: sc.plugin.v1.ProvisionResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
-	6,  // 80: sc.plugin.v1.SCCloudPlugin.Schema:input_type -> sc.plugin.v1.SchemaRequest
-	13, // 81: sc.plugin.v1.SCCloudPlugin.InitStateStore:input_type -> sc.plugin.v1.InitStateStoreRequest
-	15, // 82: sc.plugin.v1.SCCloudPlugin.InitSecretsProvider:input_type -> sc.plugin.v1.InitSecretsProviderRequest
-	17, // 83: sc.plugin.v1.SCCloudPlugin.Provider:input_type -> sc.plugin.v1.ProviderRequest
-	41, // 84: sc.plugin.v1.SCCloudPlugin.Provision:input_type -> sc.plugin.v1.ProvisionRequest
-	19, // 85: sc.plugin.v1.SCCloudPlugin.ComputeProcess:input_type -> sc.plugin.v1.ComputeProcessRequest
-	22, // 86: sc.plugin.v1.SCCloudPlugin.PreProvision:input_type -> sc.plugin.v1.PreProvisionRequest
-	25, // 87: sc.plugin.v1.SCCloudPlugin.ConvertStackConfig:input_type -> sc.plugin.v1.ConvertStackConfigRequest
-	29, // 88: sc.plugin.v1.SCCloudPlugin.ProvisionRegistrar:input_type -> sc.plugin.v1.ProvisionRegistrarRequest
-	31, // 89: sc.plugin.v1.SCCloudPlugin.NewDnsRecord:input_type -> sc.plugin.v1.NewDnsRecordRequest
-	33, // 90: sc.plugin.v1.SCCloudPlugin.NewOverrideHeaderRule:input_type -> sc.plugin.v1.NewOverrideHeaderRuleRequest
-	37, // 91: sc.plugin.v1.SCCloudPlugin.ProvisionDomainForEndpoint:input_type -> sc.plugin.v1.ProvisionDomainForEndpointRequest
-	39, // 92: sc.plugin.v1.SCCloudPlugin.PreDestroy:input_type -> sc.plugin.v1.PreDestroyRequest
-	43, // 93: sc.plugin.v1.SCCloudPlugin.VmHosts:input_type -> sc.plugin.v1.VmHostsRequest
-	53, // 94: sc.plugin.v1.SCCloudPlugin.LogStream:input_type -> sc.plugin.v1.LogStreamRequest
-	20, // 95: sc.plugin.v1.SCCloudPlugin.PluginInvoke:input_type -> sc.plugin.v1.PluginInvokeRequest
-	49, // 96: sc.plugin.v1.SCCore.ResolveSecret:input_type -> sc.plugin.v1.ResolveSecretRequest
-	51, // 97: sc.plugin.v1.SCCore.ResolveCredential:input_type -> sc.plugin.v1.ResolveCredentialRequest
-	55, // 98: sc.plugin.v1.SCCore.PeerInvoke:input_type -> sc.plugin.v1.PeerInvokeRequest
-	7,  // 99: sc.plugin.v1.SCCloudPlugin.Schema:output_type -> sc.plugin.v1.SchemaResponse
-	14, // 100: sc.plugin.v1.SCCloudPlugin.InitStateStore:output_type -> sc.plugin.v1.InitStateStoreResponse
-	16, // 101: sc.plugin.v1.SCCloudPlugin.InitSecretsProvider:output_type -> sc.plugin.v1.InitSecretsProviderResponse
-	18, // 102: sc.plugin.v1.SCCloudPlugin.Provider:output_type -> sc.plugin.v1.ProviderResponse
-	42, // 103: sc.plugin.v1.SCCloudPlugin.Provision:output_type -> sc.plugin.v1.ProvisionResponse
-	24, // 104: sc.plugin.v1.SCCloudPlugin.ComputeProcess:output_type -> sc.plugin.v1.ComputeProcessResponse
-	23, // 105: sc.plugin.v1.SCCloudPlugin.PreProvision:output_type -> sc.plugin.v1.PreProvisionResponse
-	26, // 106: sc.plugin.v1.SCCloudPlugin.ConvertStackConfig:output_type -> sc.plugin.v1.ConvertStackConfigResponse
-	30, // 107: sc.plugin.v1.SCCloudPlugin.ProvisionRegistrar:output_type -> sc.plugin.v1.ProvisionRegistrarResponse
-	32, // 108: sc.plugin.v1.SCCloudPlugin.NewDnsRecord:output_type -> sc.plugin.v1.NewDnsRecordResponse
-	36, // 109: sc.plugin.v1.SCCloudPlugin.NewOverrideHeaderRule:output_type -> sc.plugin.v1.NewOverrideHeaderRuleResponse
-	38, // 110: sc.plugin.v1.SCCloudPlugin.ProvisionDomainForEndpoint:output_type -> sc.plugin.v1.ProvisionDomainForEndpointResponse
-	40, // 111: sc.plugin.v1.SCCloudPlugin.PreDestroy:output_type -> sc.plugin.v1.PreDestroyResponse
-	45, // 112: sc.plugin.v1.SCCloudPlugin.VmHosts:output_type -> sc.plugin.v1.VmHostsResponse
-	54, // 113: sc.plugin.v1.SCCloudPlugin.LogStream:output_type -> sc.plugin.v1.PluginLogEvent
-	21, // 114: sc.plugin.v1.SCCloudPlugin.PluginInvoke:output_type -> sc.plugin.v1.PluginInvokeResponse
-	50, // 115: sc.plugin.v1.SCCore.ResolveSecret:output_type -> sc.plugin.v1.ResolveSecretResponse
-	52, // 116: sc.plugin.v1.SCCore.ResolveCredential:output_type -> sc.plugin.v1.ResolveCredentialResponse
-	56, // 117: sc.plugin.v1.SCCore.PeerInvoke:output_type -> sc.plugin.v1.PeerInvokeResponse
-	99, // [99:118] is the sub-list for method output_type
-	80, // [80:99] is the sub-list for method input_type
-	80, // [80:80] is the sub-list for extension type_name
-	80, // [80:80] is the sub-list for extension extendee
-	0,  // [0:80] is the sub-list for field type_name
+	57,  // 0: sc.plugin.v1.RequestHeader.provider_urns:type_name -> sc.plugin.v1.RequestHeader.ProviderUrnsEntry
+	4,   // 1: sc.plugin.v1.InputValue.list_value:type_name -> sc.plugin.v1.InputList
+	5,   // 2: sc.plugin.v1.InputValue.map_value:type_name -> sc.plugin.v1.InputMap
+	3,   // 3: sc.plugin.v1.InputList.items:type_name -> sc.plugin.v1.InputValue
+	58,  // 4: sc.plugin.v1.InputMap.fields:type_name -> sc.plugin.v1.InputMap.FieldsEntry
+	2,   // 5: sc.plugin.v1.SchemaRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	12,  // 6: sc.plugin.v1.SchemaResponse.pulumi_plugins:type_name -> sc.plugin.v1.PulumiPluginRequirement
+	10,  // 7: sc.plugin.v1.SchemaResponse.vm_drivers:type_name -> sc.plugin.v1.VmDriverSpec
+	59,  // 8: sc.plugin.v1.SchemaResponse.component_allowed_overrides:type_name -> sc.plugin.v1.SchemaResponse.ComponentAllowedOverridesEntry
+	60,  // 9: sc.plugin.v1.SchemaResponse.component_defaults:type_name -> sc.plugin.v1.SchemaResponse.ComponentDefaultsEntry
+	61,  // 10: sc.plugin.v1.SchemaResponse.component_secret_env_map:type_name -> sc.plugin.v1.SchemaResponse.ComponentSecretEnvMapEntry
+	62,  // 11: sc.plugin.v1.SchemaResponse.component_provision_only_fields:type_name -> sc.plugin.v1.SchemaResponse.ComponentProvisionOnlyFieldsEntry
+	63,  // 12: sc.plugin.v1.StringMap.entries:type_name -> sc.plugin.v1.StringMap.EntriesEntry
+	11,  // 13: sc.plugin.v1.VmDriverSpec.capabilities:type_name -> sc.plugin.v1.VmCapabilities
+	2,   // 14: sc.plugin.v1.InitStateStoreRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	64,  // 15: sc.plugin.v1.InitStateStoreRequest.config:type_name -> sc.plugin.v1.InitStateStoreRequest.ConfigEntry
+	65,  // 16: sc.plugin.v1.InitStateStoreResponse.env:type_name -> sc.plugin.v1.InitStateStoreResponse.EnvEntry
+	2,   // 17: sc.plugin.v1.InitSecretsProviderRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	66,  // 18: sc.plugin.v1.InitSecretsProviderRequest.config:type_name -> sc.plugin.v1.InitSecretsProviderRequest.ConfigEntry
+	67,  // 19: sc.plugin.v1.InitSecretsProviderResponse.env:type_name -> sc.plugin.v1.InitSecretsProviderResponse.EnvEntry
+	2,   // 20: sc.plugin.v1.ProviderRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	68,  // 21: sc.plugin.v1.ProviderRequest.inputs:type_name -> sc.plugin.v1.ProviderRequest.InputsEntry
+	2,   // 22: sc.plugin.v1.ComputeProcessRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	69,  // 23: sc.plugin.v1.ComputeProcessRequest.inputs:type_name -> sc.plugin.v1.ComputeProcessRequest.InputsEntry
+	70,  // 24: sc.plugin.v1.ComputeProcessRequest.dependency_outputs:type_name -> sc.plugin.v1.ComputeProcessRequest.DependencyOutputsEntry
+	27,  // 25: sc.plugin.v1.ComputeProcessRequest.compute_env_vars:type_name -> sc.plugin.v1.ComputeEnvVariable
+	2,   // 26: sc.plugin.v1.PluginInvokeRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	2,   // 27: sc.plugin.v1.PreProvisionRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	28,  // 28: sc.plugin.v1.PreProvisionResponse.tpl_extensions:type_name -> sc.plugin.v1.TemplateExtension
+	27,  // 29: sc.plugin.v1.PreProvisionResponse.env_vars:type_name -> sc.plugin.v1.ComputeEnvVariable
+	71,  // 30: sc.plugin.v1.ComputeProcessResponse.env:type_name -> sc.plugin.v1.ComputeProcessResponse.EnvEntry
+	72,  // 31: sc.plugin.v1.ComputeProcessResponse.placeholders:type_name -> sc.plugin.v1.ComputeProcessResponse.PlaceholdersEntry
+	27,  // 32: sc.plugin.v1.ComputeProcessResponse.env_vars:type_name -> sc.plugin.v1.ComputeEnvVariable
+	28,  // 33: sc.plugin.v1.ComputeProcessResponse.tpl_extensions:type_name -> sc.plugin.v1.TemplateExtension
+	2,   // 34: sc.plugin.v1.ConvertStackConfigRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	73,  // 35: sc.plugin.v1.ConvertStackConfigRequest.stack_config:type_name -> sc.plugin.v1.ConvertStackConfigRequest.StackConfigEntry
+	74,  // 36: sc.plugin.v1.ConvertStackConfigRequest.template_config:type_name -> sc.plugin.v1.ConvertStackConfigRequest.TemplateConfigEntry
+	75,  // 37: sc.plugin.v1.ConvertStackConfigResponse.input:type_name -> sc.plugin.v1.ConvertStackConfigResponse.InputEntry
+	0,   // 38: sc.plugin.v1.TemplateExtension.kind:type_name -> sc.plugin.v1.TemplateExtensionKind
+	76,  // 39: sc.plugin.v1.TemplateExtension.values:type_name -> sc.plugin.v1.TemplateExtension.ValuesEntry
+	2,   // 40: sc.plugin.v1.ProvisionRegistrarRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	77,  // 41: sc.plugin.v1.ProvisionRegistrarRequest.config:type_name -> sc.plugin.v1.ProvisionRegistrarRequest.ConfigEntry
+	2,   // 42: sc.plugin.v1.NewDnsRecordRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	2,   // 43: sc.plugin.v1.NewOverrideHeaderRuleRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	34,  // 44: sc.plugin.v1.NewOverrideHeaderRuleRequest.basic_auth:type_name -> sc.plugin.v1.BasicAuthMsg
+	35,  // 45: sc.plugin.v1.NewOverrideHeaderRuleRequest.override_pages:type_name -> sc.plugin.v1.OverridePagesMsg
+	2,   // 46: sc.plugin.v1.ProvisionDomainForEndpointRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	2,   // 47: sc.plugin.v1.PreDestroyRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	78,  // 48: sc.plugin.v1.PreDestroyRequest.stack_outputs:type_name -> sc.plugin.v1.PreDestroyRequest.StackOutputsEntry
+	2,   // 49: sc.plugin.v1.ProvisionRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	79,  // 50: sc.plugin.v1.ProvisionRequest.inputs:type_name -> sc.plugin.v1.ProvisionRequest.InputsEntry
+	80,  // 51: sc.plugin.v1.ProvisionRequest.dependency_outputs:type_name -> sc.plugin.v1.ProvisionRequest.DependencyOutputsEntry
+	27,  // 52: sc.plugin.v1.ProvisionRequest.compute_env_vars:type_name -> sc.plugin.v1.ComputeEnvVariable
+	81,  // 53: sc.plugin.v1.ProvisionResponse.outputs:type_name -> sc.plugin.v1.ProvisionResponse.OutputsEntry
+	82,  // 54: sc.plugin.v1.ProvisionResponse.env:type_name -> sc.plugin.v1.ProvisionResponse.EnvEntry
+	2,   // 55: sc.plugin.v1.VmHostsRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	44,  // 56: sc.plugin.v1.VmHostsRequest.ports:type_name -> sc.plugin.v1.VmPortRange
+	46,  // 57: sc.plugin.v1.VmHostsResponse.hosts:type_name -> sc.plugin.v1.VmHostFacts
+	47,  // 58: sc.plugin.v1.VmHostFacts.address:type_name -> sc.plugin.v1.OutputValue
+	47,  // 59: sc.plugin.v1.VmHostFacts.private_key:type_name -> sc.plugin.v1.OutputValue
+	47,  // 60: sc.plugin.v1.VmHostFacts.private_key_password:type_name -> sc.plugin.v1.OutputValue
+	47,  // 61: sc.plugin.v1.VmHostFacts.host_key:type_name -> sc.plugin.v1.OutputValue
+	48,  // 62: sc.plugin.v1.OutputValue.ref:type_name -> sc.plugin.v1.ResourcePropertyRef
+	1,   // 63: sc.plugin.v1.PluginLogEvent.severity:type_name -> sc.plugin.v1.LogSeverity
+	3,   // 64: sc.plugin.v1.InputMap.FieldsEntry.value:type_name -> sc.plugin.v1.InputValue
+	8,   // 65: sc.plugin.v1.SchemaResponse.ComponentAllowedOverridesEntry.value:type_name -> sc.plugin.v1.StringList
+	9,   // 66: sc.plugin.v1.SchemaResponse.ComponentSecretEnvMapEntry.value:type_name -> sc.plugin.v1.StringMap
+	8,   // 67: sc.plugin.v1.SchemaResponse.ComponentProvisionOnlyFieldsEntry.value:type_name -> sc.plugin.v1.StringList
+	3,   // 68: sc.plugin.v1.InitStateStoreRequest.ConfigEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 69: sc.plugin.v1.InitStateStoreResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 70: sc.plugin.v1.InitSecretsProviderRequest.ConfigEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 71: sc.plugin.v1.InitSecretsProviderResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 72: sc.plugin.v1.ProviderRequest.InputsEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 73: sc.plugin.v1.ComputeProcessRequest.InputsEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 74: sc.plugin.v1.ComputeProcessResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 75: sc.plugin.v1.ConvertStackConfigRequest.StackConfigEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 76: sc.plugin.v1.ConvertStackConfigRequest.TemplateConfigEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 77: sc.plugin.v1.ConvertStackConfigResponse.InputEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 78: sc.plugin.v1.ProvisionRegistrarRequest.ConfigEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 79: sc.plugin.v1.ProvisionRequest.InputsEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 80: sc.plugin.v1.ProvisionResponse.OutputsEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 81: sc.plugin.v1.ProvisionResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
+	6,   // 82: sc.plugin.v1.SCCloudPlugin.Schema:input_type -> sc.plugin.v1.SchemaRequest
+	13,  // 83: sc.plugin.v1.SCCloudPlugin.InitStateStore:input_type -> sc.plugin.v1.InitStateStoreRequest
+	15,  // 84: sc.plugin.v1.SCCloudPlugin.InitSecretsProvider:input_type -> sc.plugin.v1.InitSecretsProviderRequest
+	17,  // 85: sc.plugin.v1.SCCloudPlugin.Provider:input_type -> sc.plugin.v1.ProviderRequest
+	41,  // 86: sc.plugin.v1.SCCloudPlugin.Provision:input_type -> sc.plugin.v1.ProvisionRequest
+	19,  // 87: sc.plugin.v1.SCCloudPlugin.ComputeProcess:input_type -> sc.plugin.v1.ComputeProcessRequest
+	22,  // 88: sc.plugin.v1.SCCloudPlugin.PreProvision:input_type -> sc.plugin.v1.PreProvisionRequest
+	25,  // 89: sc.plugin.v1.SCCloudPlugin.ConvertStackConfig:input_type -> sc.plugin.v1.ConvertStackConfigRequest
+	29,  // 90: sc.plugin.v1.SCCloudPlugin.ProvisionRegistrar:input_type -> sc.plugin.v1.ProvisionRegistrarRequest
+	31,  // 91: sc.plugin.v1.SCCloudPlugin.NewDnsRecord:input_type -> sc.plugin.v1.NewDnsRecordRequest
+	33,  // 92: sc.plugin.v1.SCCloudPlugin.NewOverrideHeaderRule:input_type -> sc.plugin.v1.NewOverrideHeaderRuleRequest
+	37,  // 93: sc.plugin.v1.SCCloudPlugin.ProvisionDomainForEndpoint:input_type -> sc.plugin.v1.ProvisionDomainForEndpointRequest
+	39,  // 94: sc.plugin.v1.SCCloudPlugin.PreDestroy:input_type -> sc.plugin.v1.PreDestroyRequest
+	43,  // 95: sc.plugin.v1.SCCloudPlugin.VmHosts:input_type -> sc.plugin.v1.VmHostsRequest
+	53,  // 96: sc.plugin.v1.SCCloudPlugin.LogStream:input_type -> sc.plugin.v1.LogStreamRequest
+	20,  // 97: sc.plugin.v1.SCCloudPlugin.PluginInvoke:input_type -> sc.plugin.v1.PluginInvokeRequest
+	49,  // 98: sc.plugin.v1.SCCore.ResolveSecret:input_type -> sc.plugin.v1.ResolveSecretRequest
+	51,  // 99: sc.plugin.v1.SCCore.ResolveCredential:input_type -> sc.plugin.v1.ResolveCredentialRequest
+	55,  // 100: sc.plugin.v1.SCCore.PeerInvoke:input_type -> sc.plugin.v1.PeerInvokeRequest
+	7,   // 101: sc.plugin.v1.SCCloudPlugin.Schema:output_type -> sc.plugin.v1.SchemaResponse
+	14,  // 102: sc.plugin.v1.SCCloudPlugin.InitStateStore:output_type -> sc.plugin.v1.InitStateStoreResponse
+	16,  // 103: sc.plugin.v1.SCCloudPlugin.InitSecretsProvider:output_type -> sc.plugin.v1.InitSecretsProviderResponse
+	18,  // 104: sc.plugin.v1.SCCloudPlugin.Provider:output_type -> sc.plugin.v1.ProviderResponse
+	42,  // 105: sc.plugin.v1.SCCloudPlugin.Provision:output_type -> sc.plugin.v1.ProvisionResponse
+	24,  // 106: sc.plugin.v1.SCCloudPlugin.ComputeProcess:output_type -> sc.plugin.v1.ComputeProcessResponse
+	23,  // 107: sc.plugin.v1.SCCloudPlugin.PreProvision:output_type -> sc.plugin.v1.PreProvisionResponse
+	26,  // 108: sc.plugin.v1.SCCloudPlugin.ConvertStackConfig:output_type -> sc.plugin.v1.ConvertStackConfigResponse
+	30,  // 109: sc.plugin.v1.SCCloudPlugin.ProvisionRegistrar:output_type -> sc.plugin.v1.ProvisionRegistrarResponse
+	32,  // 110: sc.plugin.v1.SCCloudPlugin.NewDnsRecord:output_type -> sc.plugin.v1.NewDnsRecordResponse
+	36,  // 111: sc.plugin.v1.SCCloudPlugin.NewOverrideHeaderRule:output_type -> sc.plugin.v1.NewOverrideHeaderRuleResponse
+	38,  // 112: sc.plugin.v1.SCCloudPlugin.ProvisionDomainForEndpoint:output_type -> sc.plugin.v1.ProvisionDomainForEndpointResponse
+	40,  // 113: sc.plugin.v1.SCCloudPlugin.PreDestroy:output_type -> sc.plugin.v1.PreDestroyResponse
+	45,  // 114: sc.plugin.v1.SCCloudPlugin.VmHosts:output_type -> sc.plugin.v1.VmHostsResponse
+	54,  // 115: sc.plugin.v1.SCCloudPlugin.LogStream:output_type -> sc.plugin.v1.PluginLogEvent
+	21,  // 116: sc.plugin.v1.SCCloudPlugin.PluginInvoke:output_type -> sc.plugin.v1.PluginInvokeResponse
+	50,  // 117: sc.plugin.v1.SCCore.ResolveSecret:output_type -> sc.plugin.v1.ResolveSecretResponse
+	52,  // 118: sc.plugin.v1.SCCore.ResolveCredential:output_type -> sc.plugin.v1.ResolveCredentialResponse
+	56,  // 119: sc.plugin.v1.SCCore.PeerInvoke:output_type -> sc.plugin.v1.PeerInvokeResponse
+	101, // [101:120] is the sub-list for method output_type
+	82,  // [82:101] is the sub-list for method input_type
+	82,  // [82:82] is the sub-list for extension type_name
+	82,  // [82:82] is the sub-list for extension extendee
+	0,   // [0:82] is the sub-list for field type_name
 }
 
 func init() { file_v1_plugin_proto_init() }
@@ -5874,7 +5920,7 @@ func file_v1_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_v1_plugin_proto_rawDesc), len(file_v1_plugin_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   80,
+			NumMessages:   81,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

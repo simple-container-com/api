@@ -510,6 +510,15 @@ message SchemaResponse {
   // the account's real values. Removes the operator's
   // `env.BACKUP_ECS_SUBNETS`/`BACKUP_ECS_SECURITY_GROUPS` writeout.
   bool supports_pre_provision = 17;
+
+  // Per-Component-resource-type top-level config keys that only the
+  // plugin's Provision reads and its ComputeProcess never does: operator
+  // passwords, scheduler tokens, alert channel tokens. On a client
+  // deploy SC core neither requires their `${secret:...}` placeholders
+  // to resolve nor forwards them to ComputeProcess, so a consumer's
+  // secret scope needs only what the consumer side reads (e.g.
+  // `signingKey`). Unset keeps every key consumer-visible.
+  map<string, StringList> component_provision_only_fields = 20;
 }
 
 // StringList is a repeated-string wrapper so `component_allowed_overrides`
@@ -791,6 +800,23 @@ message ComputeProcessRequest {
   // decoders skip it. Opt-in plugin-side via
   // `runtime.ClientDescriptorFromComputeProcessRequest`.
   bytes client_descriptor_json = 11;
+
+  // The server.yaml TYPE of the template the consuming stack deploys
+  // onto (`gcp-gke-autopilot`, `ecs-fargate`, `kubernetes-cloudrun`,
+  // ...), resolved by core the same way the deploy itself resolves it:
+  // the client.yaml `template:` if set, else the parent's
+  // `resources.<env>.template`. The template NAME in
+  // client_descriptor_json is operator-chosen and says nothing reliable
+  // about the cloud; the type does.
+  //
+  // Only the type crosses, never the rest of the template descriptor:
+  // the parent's template stack output can hold resolved credentials,
+  // and a ComputeProcessor has no business seeing them.
+  //
+  // Empty when the ComputeProcess call is not part of a client-stack
+  // deploy (a Component's own `uses:` wiring inside the parent's
+  // provision has no consumer template). Older plugins ignore it.
+  string template_type = 12;
 }
 
 // PluginInvokeRequest is the capability-dispatch envelope on
