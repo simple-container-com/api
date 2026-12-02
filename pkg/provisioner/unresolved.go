@@ -9,9 +9,10 @@ import (
 	"sort"
 	"strings"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
-	"gopkg.in/yaml.v3"
 
 	"github.com/simple-container-com/api/pkg/api"
 )
@@ -68,7 +69,7 @@ func (p *provisioner) checkUnresolvedPlaceholders(ctx context.Context, params ap
 	}
 	for _, name := range lo.Uniq(resNames) {
 		if res, ok := envResources.Resources[name]; ok {
-			parts = append(parts, res)
+			parts = append(parts, api.ConsumerView(res))
 		}
 	}
 

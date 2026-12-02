@@ -775,8 +775,10 @@ func (b *preEnginePluginBundle) makeComputeProcessorSidecar(cli *scPlugin.Client
 		//
 		// Carried only when non-empty: every non-component ComputeProcess
 		// sees this unset and keeps working.
+		// Keys the plugin declared provision-only never reach its consumer hook.
+		consumerCfg := api.ConsumerView(*input.Descriptor).Config.Config
 		var componentRawJSON []byte
-		if cfg, errWrap := api.NewComponentConfig(input.Descriptor.Config.Config); errWrap == nil {
+		if cfg, errWrap := api.NewComponentConfig(consumerCfg); errWrap == nil {
 			if raw := cfg.RawCopy(); len(raw) > 0 {
 				b, err := json.Marshal(raw)
 				if err != nil {
@@ -829,6 +831,16 @@ func (b *preEnginePluginBundle) makeComputeProcessorSidecar(cli *scPlugin.Client
 			}
 		}
 
+		// template_type — the consumer template's server.yaml type, from the
+		// descriptor core already resolved for this deploy (deploy.go reads
+		// the parent's template descriptor, falling back to the parent's
+		// per-env template when client.yaml names none). Only the type
+		// crosses: the descriptor's config can hold resolved credentials.
+		var templateType string
+		if params.StackDescriptor != nil {
+			templateType = params.StackDescriptor.Type
+		}
+
 		cpVersion, cpCommit, cpRepository := deployIdentity(input)
 		resp, err := cli.ComputeProcess(ctx.Context(), &scpluginv1.ComputeProcessRequest{
 			Header: &scpluginv1.RequestHeader{
@@ -842,12 +854,13 @@ func (b *preEnginePluginBundle) makeComputeProcessorSidecar(cli *scPlugin.Client
 			},
 			ResourceType:          typeToken,
 			ResourceName:          input.Descriptor.Name,
-			Inputs:                serializeConfigToInputs(input.Descriptor.Config.Config),
+			Inputs:                serializeConfigToInputs(consumerCfg),
 			ParentInfoJson:        parentInfoJSON,
 			DependencyOutputsJson: depOutsJSON,
 			ComponentRaw:          componentRawJSON,
 			ComputeEnvVars:        computeContextToProto(collector),
 			ClientDescriptorJson:  clientDescriptorJSON,
+			TemplateType:          templateType,
 		})
 		if err != nil {
 			return nil, errors.Wrapf(err, "plugin %q ComputeProcess(%q)", pluginName, typeToken)
