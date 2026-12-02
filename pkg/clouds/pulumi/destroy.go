@@ -37,11 +37,7 @@ func (p *pulumi) destroyStack(ctx context.Context, cfg *api.ConfigFile, s backen
 		p.logger.Info(ctx, "%s", color.YellowFmt("Refresh summary: \n%s", p.toRefreshResult(refreshResult)))
 	}
 
-	if !preview {
-		for _, hook := range preDestroyHooks {
-			hook(stackSource)
-		}
-	}
+	runPreDestroyHooks(preview, preDestroyHooks, stackSource)
 
 	if preview {
 		p.logger.Info(ctx, "%s", color.RedFmt("Previewing destroy stack %q...", s.Ref().FullyQualifiedName()))

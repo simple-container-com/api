@@ -3732,8 +3732,14 @@ type PreDestroyRequest struct {
 	// reads env name + dry-run flags off this. JSON because DestroyParams
 	// embeds StackParams which carries map fields that evolve.
 	DestroyParamsJson []byte `protobuf:"bytes,5,opt,name=destroy_params_json,json=destroyParamsJson,proto3" json:"destroy_params_json,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Set only on a child (consumer) stack destroy: the child's `uses:`
+	// entries whose type this plugin owns, in declaration order, carrying what
+	// ComputeProcess got for the same resource at deploy time, so a component
+	// can deregister the consumer. Empty on a parent-stack destroy and on
+	// cores that predate the field.
+	UsedResources []*PreDestroyUsedResource `protobuf:"bytes,6,rep,name=used_resources,json=usedResources,proto3" json:"used_resources,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PreDestroyRequest) Reset() {
@@ -3801,6 +3807,105 @@ func (x *PreDestroyRequest) GetDestroyParamsJson() []byte {
 	return nil
 }
 
+func (x *PreDestroyRequest) GetUsedResources() []*PreDestroyUsedResource {
+	if x != nil {
+		return x.UsedResources
+	}
+	return nil
+}
+
+type PreDestroyUsedResource struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ResourceName string                 `protobuf:"bytes,1,opt,name=resource_name,json=resourceName,proto3" json:"resource_name,omitempty"`
+	ResourceType string                 `protobuf:"bytes,2,opt,name=resource_type,json=resourceType,proto3" json:"resource_type,omitempty"`
+	// Same as ComputeProcessRequest.inputs / component_raw: the consumer view
+	// of the resource's server.yaml config, provision-only fields stripped,
+	// placeholders resolved as on deploy.
+	Inputs       map[string]*InputValue `protobuf:"bytes,3,rep,name=inputs,proto3" json:"inputs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	ComponentRaw []byte                 `protobuf:"bytes,4,opt,name=component_raw,json=componentRaw,proto3" json:"component_raw,omitempty"`
+	// Same as ComputeProcessRequest.parent_info_json.
+	ParentInfoJson []byte `protobuf:"bytes,5,opt,name=parent_info_json,json=parentInfoJson,proto3" json:"parent_info_json,omitempty"`
+	// The parent stack's outputs the component owns: keys starting with
+	// `<resource_name>-` (e.g. `<resource_name>-service-url`) or with its
+	// dispatched template's `<parent_stack>-<resource_name>-<env>-`. Each is
+	// the JSON of auto.OutputValue, same encoding as stack_outputs.
+	ParentOutputs map[string][]byte `protobuf:"bytes,6,rep,name=parent_outputs,json=parentOutputs,proto3" json:"parent_outputs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreDestroyUsedResource) Reset() {
+	*x = PreDestroyUsedResource{}
+	mi := &file_v1_plugin_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreDestroyUsedResource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreDestroyUsedResource) ProtoMessage() {}
+
+func (x *PreDestroyUsedResource) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_plugin_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreDestroyUsedResource.ProtoReflect.Descriptor instead.
+func (*PreDestroyUsedResource) Descriptor() ([]byte, []int) {
+	return file_v1_plugin_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *PreDestroyUsedResource) GetResourceName() string {
+	if x != nil {
+		return x.ResourceName
+	}
+	return ""
+}
+
+func (x *PreDestroyUsedResource) GetResourceType() string {
+	if x != nil {
+		return x.ResourceType
+	}
+	return ""
+}
+
+func (x *PreDestroyUsedResource) GetInputs() map[string]*InputValue {
+	if x != nil {
+		return x.Inputs
+	}
+	return nil
+}
+
+func (x *PreDestroyUsedResource) GetComponentRaw() []byte {
+	if x != nil {
+		return x.ComponentRaw
+	}
+	return nil
+}
+
+func (x *PreDestroyUsedResource) GetParentInfoJson() []byte {
+	if x != nil {
+		return x.ParentInfoJson
+	}
+	return nil
+}
+
+func (x *PreDestroyUsedResource) GetParentOutputs() map[string][]byte {
+	if x != nil {
+		return x.ParentOutputs
+	}
+	return nil
+}
+
 type PreDestroyResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -3809,7 +3914,7 @@ type PreDestroyResponse struct {
 
 func (x *PreDestroyResponse) Reset() {
 	*x = PreDestroyResponse{}
-	mi := &file_v1_plugin_proto_msgTypes[38]
+	mi := &file_v1_plugin_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3821,7 +3926,7 @@ func (x *PreDestroyResponse) String() string {
 func (*PreDestroyResponse) ProtoMessage() {}
 
 func (x *PreDestroyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[38]
+	mi := &file_v1_plugin_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3834,7 +3939,7 @@ func (x *PreDestroyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreDestroyResponse.ProtoReflect.Descriptor instead.
 func (*PreDestroyResponse) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{38}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{39}
 }
 
 type ProvisionRequest struct {
@@ -3966,7 +4071,7 @@ type ProvisionRequest struct {
 
 func (x *ProvisionRequest) Reset() {
 	*x = ProvisionRequest{}
-	mi := &file_v1_plugin_proto_msgTypes[39]
+	mi := &file_v1_plugin_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3978,7 +4083,7 @@ func (x *ProvisionRequest) String() string {
 func (*ProvisionRequest) ProtoMessage() {}
 
 func (x *ProvisionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[39]
+	mi := &file_v1_plugin_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3991,7 +4096,7 @@ func (x *ProvisionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProvisionRequest.ProtoReflect.Descriptor instead.
 func (*ProvisionRequest) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{39}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ProvisionRequest) GetHeader() *RequestHeader {
@@ -4108,7 +4213,7 @@ type ProvisionResponse struct {
 
 func (x *ProvisionResponse) Reset() {
 	*x = ProvisionResponse{}
-	mi := &file_v1_plugin_proto_msgTypes[40]
+	mi := &file_v1_plugin_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4120,7 +4225,7 @@ func (x *ProvisionResponse) String() string {
 func (*ProvisionResponse) ProtoMessage() {}
 
 func (x *ProvisionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[40]
+	mi := &file_v1_plugin_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4133,7 +4238,7 @@ func (x *ProvisionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProvisionResponse.ProtoReflect.Descriptor instead.
 func (*ProvisionResponse) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{40}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ProvisionResponse) GetUrn() string {
@@ -4215,7 +4320,7 @@ type VmHostsRequest struct {
 
 func (x *VmHostsRequest) Reset() {
 	*x = VmHostsRequest{}
-	mi := &file_v1_plugin_proto_msgTypes[41]
+	mi := &file_v1_plugin_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4227,7 +4332,7 @@ func (x *VmHostsRequest) String() string {
 func (*VmHostsRequest) ProtoMessage() {}
 
 func (x *VmHostsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[41]
+	mi := &file_v1_plugin_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4240,7 +4345,7 @@ func (x *VmHostsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VmHostsRequest.ProtoReflect.Descriptor instead.
 func (*VmHostsRequest) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{41}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *VmHostsRequest) GetHeader() *RequestHeader {
@@ -4315,7 +4420,7 @@ type VmPortRange struct {
 
 func (x *VmPortRange) Reset() {
 	*x = VmPortRange{}
-	mi := &file_v1_plugin_proto_msgTypes[42]
+	mi := &file_v1_plugin_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4327,7 +4432,7 @@ func (x *VmPortRange) String() string {
 func (*VmPortRange) ProtoMessage() {}
 
 func (x *VmPortRange) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[42]
+	mi := &file_v1_plugin_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4340,7 +4445,7 @@ func (x *VmPortRange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VmPortRange.ProtoReflect.Descriptor instead.
 func (*VmPortRange) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{42}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *VmPortRange) GetLabel() string {
@@ -4387,7 +4492,7 @@ type VmHostsResponse struct {
 
 func (x *VmHostsResponse) Reset() {
 	*x = VmHostsResponse{}
-	mi := &file_v1_plugin_proto_msgTypes[43]
+	mi := &file_v1_plugin_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4399,7 +4504,7 @@ func (x *VmHostsResponse) String() string {
 func (*VmHostsResponse) ProtoMessage() {}
 
 func (x *VmHostsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[43]
+	mi := &file_v1_plugin_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4412,7 +4517,7 @@ func (x *VmHostsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VmHostsResponse.ProtoReflect.Descriptor instead.
 func (*VmHostsResponse) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{43}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *VmHostsResponse) GetHosts() []*VmHostFacts {
@@ -4469,7 +4574,7 @@ type VmHostFacts struct {
 
 func (x *VmHostFacts) Reset() {
 	*x = VmHostFacts{}
-	mi := &file_v1_plugin_proto_msgTypes[44]
+	mi := &file_v1_plugin_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4481,7 +4586,7 @@ func (x *VmHostFacts) String() string {
 func (*VmHostFacts) ProtoMessage() {}
 
 func (x *VmHostFacts) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[44]
+	mi := &file_v1_plugin_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4494,7 +4599,7 @@ func (x *VmHostFacts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VmHostFacts.ProtoReflect.Descriptor instead.
 func (*VmHostFacts) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{44}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *VmHostFacts) GetName() string {
@@ -4589,7 +4694,7 @@ type OutputValue struct {
 
 func (x *OutputValue) Reset() {
 	*x = OutputValue{}
-	mi := &file_v1_plugin_proto_msgTypes[45]
+	mi := &file_v1_plugin_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4601,7 +4706,7 @@ func (x *OutputValue) String() string {
 func (*OutputValue) ProtoMessage() {}
 
 func (x *OutputValue) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[45]
+	mi := &file_v1_plugin_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4614,7 +4719,7 @@ func (x *OutputValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutputValue.ProtoReflect.Descriptor instead.
 func (*OutputValue) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{45}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *OutputValue) GetFrom() isOutputValue_From {
@@ -4688,7 +4793,7 @@ type ResourcePropertyRef struct {
 
 func (x *ResourcePropertyRef) Reset() {
 	*x = ResourcePropertyRef{}
-	mi := &file_v1_plugin_proto_msgTypes[46]
+	mi := &file_v1_plugin_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4700,7 +4805,7 @@ func (x *ResourcePropertyRef) String() string {
 func (*ResourcePropertyRef) ProtoMessage() {}
 
 func (x *ResourcePropertyRef) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[46]
+	mi := &file_v1_plugin_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4713,7 +4818,7 @@ func (x *ResourcePropertyRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourcePropertyRef.ProtoReflect.Descriptor instead.
 func (*ResourcePropertyRef) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{46}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ResourcePropertyRef) GetUrn() string {
@@ -4740,7 +4845,7 @@ type ResolveSecretRequest struct {
 
 func (x *ResolveSecretRequest) Reset() {
 	*x = ResolveSecretRequest{}
-	mi := &file_v1_plugin_proto_msgTypes[47]
+	mi := &file_v1_plugin_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4752,7 +4857,7 @@ func (x *ResolveSecretRequest) String() string {
 func (*ResolveSecretRequest) ProtoMessage() {}
 
 func (x *ResolveSecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[47]
+	mi := &file_v1_plugin_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4765,7 +4870,7 @@ func (x *ResolveSecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveSecretRequest.ProtoReflect.Descriptor instead.
 func (*ResolveSecretRequest) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{47}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ResolveSecretRequest) GetRunToken() string {
@@ -4793,7 +4898,7 @@ type ResolveSecretResponse struct {
 
 func (x *ResolveSecretResponse) Reset() {
 	*x = ResolveSecretResponse{}
-	mi := &file_v1_plugin_proto_msgTypes[48]
+	mi := &file_v1_plugin_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4805,7 +4910,7 @@ func (x *ResolveSecretResponse) String() string {
 func (*ResolveSecretResponse) ProtoMessage() {}
 
 func (x *ResolveSecretResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[48]
+	mi := &file_v1_plugin_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4818,7 +4923,7 @@ func (x *ResolveSecretResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveSecretResponse.ProtoReflect.Descriptor instead.
 func (*ResolveSecretResponse) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{48}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ResolveSecretResponse) GetValue() string {
@@ -4838,7 +4943,7 @@ type ResolveCredentialRequest struct {
 
 func (x *ResolveCredentialRequest) Reset() {
 	*x = ResolveCredentialRequest{}
-	mi := &file_v1_plugin_proto_msgTypes[49]
+	mi := &file_v1_plugin_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4850,7 +4955,7 @@ func (x *ResolveCredentialRequest) String() string {
 func (*ResolveCredentialRequest) ProtoMessage() {}
 
 func (x *ResolveCredentialRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[49]
+	mi := &file_v1_plugin_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4863,7 +4968,7 @@ func (x *ResolveCredentialRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveCredentialRequest.ProtoReflect.Descriptor instead.
 func (*ResolveCredentialRequest) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{49}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ResolveCredentialRequest) GetRunToken() string {
@@ -4889,7 +4994,7 @@ type ResolveCredentialResponse struct {
 
 func (x *ResolveCredentialResponse) Reset() {
 	*x = ResolveCredentialResponse{}
-	mi := &file_v1_plugin_proto_msgTypes[50]
+	mi := &file_v1_plugin_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4901,7 +5006,7 @@ func (x *ResolveCredentialResponse) String() string {
 func (*ResolveCredentialResponse) ProtoMessage() {}
 
 func (x *ResolveCredentialResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[50]
+	mi := &file_v1_plugin_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4914,7 +5019,7 @@ func (x *ResolveCredentialResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveCredentialResponse.ProtoReflect.Descriptor instead.
 func (*ResolveCredentialResponse) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{50}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ResolveCredentialResponse) GetValue() string {
@@ -4936,7 +5041,7 @@ type LogStreamRequest struct {
 
 func (x *LogStreamRequest) Reset() {
 	*x = LogStreamRequest{}
-	mi := &file_v1_plugin_proto_msgTypes[51]
+	mi := &file_v1_plugin_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4948,7 +5053,7 @@ func (x *LogStreamRequest) String() string {
 func (*LogStreamRequest) ProtoMessage() {}
 
 func (x *LogStreamRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[51]
+	mi := &file_v1_plugin_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4961,7 +5066,7 @@ func (x *LogStreamRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogStreamRequest.ProtoReflect.Descriptor instead.
 func (*LogStreamRequest) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{51}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *LogStreamRequest) GetPluginName() string {
@@ -4991,7 +5096,7 @@ type PluginLogEvent struct {
 
 func (x *PluginLogEvent) Reset() {
 	*x = PluginLogEvent{}
-	mi := &file_v1_plugin_proto_msgTypes[52]
+	mi := &file_v1_plugin_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5003,7 +5108,7 @@ func (x *PluginLogEvent) String() string {
 func (*PluginLogEvent) ProtoMessage() {}
 
 func (x *PluginLogEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[52]
+	mi := &file_v1_plugin_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5016,7 +5121,7 @@ func (x *PluginLogEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginLogEvent.ProtoReflect.Descriptor instead.
 func (*PluginLogEvent) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{52}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *PluginLogEvent) GetSeverity() LogSeverity {
@@ -5090,7 +5195,7 @@ type PeerInvokeRequest struct {
 
 func (x *PeerInvokeRequest) Reset() {
 	*x = PeerInvokeRequest{}
-	mi := &file_v1_plugin_proto_msgTypes[53]
+	mi := &file_v1_plugin_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5102,7 +5207,7 @@ func (x *PeerInvokeRequest) String() string {
 func (*PeerInvokeRequest) ProtoMessage() {}
 
 func (x *PeerInvokeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[53]
+	mi := &file_v1_plugin_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5115,7 +5220,7 @@ func (x *PeerInvokeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PeerInvokeRequest.ProtoReflect.Descriptor instead.
 func (*PeerInvokeRequest) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{53}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *PeerInvokeRequest) GetRunToken() string {
@@ -5160,7 +5265,7 @@ type PeerInvokeResponse struct {
 
 func (x *PeerInvokeResponse) Reset() {
 	*x = PeerInvokeResponse{}
-	mi := &file_v1_plugin_proto_msgTypes[54]
+	mi := &file_v1_plugin_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5172,7 +5277,7 @@ func (x *PeerInvokeResponse) String() string {
 func (*PeerInvokeResponse) ProtoMessage() {}
 
 func (x *PeerInvokeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_plugin_proto_msgTypes[54]
+	mi := &file_v1_plugin_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5185,7 +5290,7 @@ func (x *PeerInvokeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PeerInvokeResponse.ProtoReflect.Descriptor instead.
 func (*PeerInvokeResponse) Descriptor() ([]byte, []int) {
-	return file_v1_plugin_proto_rawDescGZIP(), []int{54}
+	return file_v1_plugin_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *PeerInvokeResponse) GetPayload() []byte {
@@ -5519,14 +5624,28 @@ const file_v1_plugin_proto_rawDesc = "" +
 	"\twebsocket\x18\a \x01(\bR\twebsocket\x12\x1b\n" +
 	"\tbase_zone\x18\b \x01(\tR\bbaseZone\"6\n" +
 	"\"ProvisionDomainForEndpointResponse\x12\x10\n" +
-	"\x03urn\x18\x01 \x01(\tR\x03urn\"\xec\x02\n" +
+	"\x03urn\x18\x01 \x01(\tR\x03urn\"\xb9\x03\n" +
 	"\x11PreDestroyRequest\x123\n" +
 	"\x06header\x18\x01 \x01(\v2\x1b.sc.plugin.v1.RequestHeaderR\x06header\x12#\n" +
 	"\rresource_type\x18\x02 \x01(\tR\fresourceType\x12V\n" +
 	"\rstack_outputs\x18\x03 \x03(\v21.sc.plugin.v1.PreDestroyRequest.StackOutputsEntryR\fstackOutputs\x124\n" +
 	"\x16client_descriptor_json\x18\x04 \x01(\fR\x14clientDescriptorJson\x12.\n" +
-	"\x13destroy_params_json\x18\x05 \x01(\fR\x11destroyParamsJson\x1a?\n" +
+	"\x13destroy_params_json\x18\x05 \x01(\fR\x11destroyParamsJson\x12K\n" +
+	"\x0eused_resources\x18\x06 \x03(\v2$.sc.plugin.v1.PreDestroyUsedResourceR\rusedResources\x1a?\n" +
 	"\x11StackOutputsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"\xf2\x03\n" +
+	"\x16PreDestroyUsedResource\x12#\n" +
+	"\rresource_name\x18\x01 \x01(\tR\fresourceName\x12#\n" +
+	"\rresource_type\x18\x02 \x01(\tR\fresourceType\x12H\n" +
+	"\x06inputs\x18\x03 \x03(\v20.sc.plugin.v1.PreDestroyUsedResource.InputsEntryR\x06inputs\x12#\n" +
+	"\rcomponent_raw\x18\x04 \x01(\fR\fcomponentRaw\x12(\n" +
+	"\x10parent_info_json\x18\x05 \x01(\fR\x0eparentInfoJson\x12^\n" +
+	"\x0eparent_outputs\x18\x06 \x03(\v27.sc.plugin.v1.PreDestroyUsedResource.ParentOutputsEntryR\rparentOutputs\x1aS\n" +
+	"\vInputsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
+	"\x05value\x18\x02 \x01(\v2\x18.sc.plugin.v1.InputValueR\x05value:\x028\x01\x1a@\n" +
+	"\x12ParentOutputsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"\x14\n" +
 	"\x12PreDestroyResponse\"\x85\a\n" +
@@ -5679,7 +5798,7 @@ func file_v1_plugin_proto_rawDescGZIP() []byte {
 }
 
 var file_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 81)
+var file_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 84)
 var file_v1_plugin_proto_goTypes = []any{
 	(TemplateExtensionKind)(0),                 // 0: sc.plugin.v1.TemplateExtensionKind
 	(LogSeverity)(0),                           // 1: sc.plugin.v1.LogSeverity
@@ -5721,176 +5840,183 @@ var file_v1_plugin_proto_goTypes = []any{
 	(*ProvisionDomainForEndpointRequest)(nil),  // 37: sc.plugin.v1.ProvisionDomainForEndpointRequest
 	(*ProvisionDomainForEndpointResponse)(nil), // 38: sc.plugin.v1.ProvisionDomainForEndpointResponse
 	(*PreDestroyRequest)(nil),                  // 39: sc.plugin.v1.PreDestroyRequest
-	(*PreDestroyResponse)(nil),                 // 40: sc.plugin.v1.PreDestroyResponse
-	(*ProvisionRequest)(nil),                   // 41: sc.plugin.v1.ProvisionRequest
-	(*ProvisionResponse)(nil),                  // 42: sc.plugin.v1.ProvisionResponse
-	(*VmHostsRequest)(nil),                     // 43: sc.plugin.v1.VmHostsRequest
-	(*VmPortRange)(nil),                        // 44: sc.plugin.v1.VmPortRange
-	(*VmHostsResponse)(nil),                    // 45: sc.plugin.v1.VmHostsResponse
-	(*VmHostFacts)(nil),                        // 46: sc.plugin.v1.VmHostFacts
-	(*OutputValue)(nil),                        // 47: sc.plugin.v1.OutputValue
-	(*ResourcePropertyRef)(nil),                // 48: sc.plugin.v1.ResourcePropertyRef
-	(*ResolveSecretRequest)(nil),               // 49: sc.plugin.v1.ResolveSecretRequest
-	(*ResolveSecretResponse)(nil),              // 50: sc.plugin.v1.ResolveSecretResponse
-	(*ResolveCredentialRequest)(nil),           // 51: sc.plugin.v1.ResolveCredentialRequest
-	(*ResolveCredentialResponse)(nil),          // 52: sc.plugin.v1.ResolveCredentialResponse
-	(*LogStreamRequest)(nil),                   // 53: sc.plugin.v1.LogStreamRequest
-	(*PluginLogEvent)(nil),                     // 54: sc.plugin.v1.PluginLogEvent
-	(*PeerInvokeRequest)(nil),                  // 55: sc.plugin.v1.PeerInvokeRequest
-	(*PeerInvokeResponse)(nil),                 // 56: sc.plugin.v1.PeerInvokeResponse
-	nil,                                        // 57: sc.plugin.v1.RequestHeader.ProviderUrnsEntry
-	nil,                                        // 58: sc.plugin.v1.InputMap.FieldsEntry
-	nil,                                        // 59: sc.plugin.v1.SchemaResponse.ComponentAllowedOverridesEntry
-	nil,                                        // 60: sc.plugin.v1.SchemaResponse.ComponentDefaultsEntry
-	nil,                                        // 61: sc.plugin.v1.SchemaResponse.ComponentSecretEnvMapEntry
-	nil,                                        // 62: sc.plugin.v1.SchemaResponse.ComponentProvisionOnlyFieldsEntry
-	nil,                                        // 63: sc.plugin.v1.StringMap.EntriesEntry
-	nil,                                        // 64: sc.plugin.v1.InitStateStoreRequest.ConfigEntry
-	nil,                                        // 65: sc.plugin.v1.InitStateStoreResponse.EnvEntry
-	nil,                                        // 66: sc.plugin.v1.InitSecretsProviderRequest.ConfigEntry
-	nil,                                        // 67: sc.plugin.v1.InitSecretsProviderResponse.EnvEntry
-	nil,                                        // 68: sc.plugin.v1.ProviderRequest.InputsEntry
-	nil,                                        // 69: sc.plugin.v1.ComputeProcessRequest.InputsEntry
-	nil,                                        // 70: sc.plugin.v1.ComputeProcessRequest.DependencyOutputsEntry
-	nil,                                        // 71: sc.plugin.v1.ComputeProcessResponse.EnvEntry
-	nil,                                        // 72: sc.plugin.v1.ComputeProcessResponse.PlaceholdersEntry
-	nil,                                        // 73: sc.plugin.v1.ConvertStackConfigRequest.StackConfigEntry
-	nil,                                        // 74: sc.plugin.v1.ConvertStackConfigRequest.TemplateConfigEntry
-	nil,                                        // 75: sc.plugin.v1.ConvertStackConfigResponse.InputEntry
-	nil,                                        // 76: sc.plugin.v1.TemplateExtension.ValuesEntry
-	nil,                                        // 77: sc.plugin.v1.ProvisionRegistrarRequest.ConfigEntry
-	nil,                                        // 78: sc.plugin.v1.PreDestroyRequest.StackOutputsEntry
-	nil,                                        // 79: sc.plugin.v1.ProvisionRequest.InputsEntry
-	nil,                                        // 80: sc.plugin.v1.ProvisionRequest.DependencyOutputsEntry
-	nil,                                        // 81: sc.plugin.v1.ProvisionResponse.OutputsEntry
-	nil,                                        // 82: sc.plugin.v1.ProvisionResponse.EnvEntry
+	(*PreDestroyUsedResource)(nil),             // 40: sc.plugin.v1.PreDestroyUsedResource
+	(*PreDestroyResponse)(nil),                 // 41: sc.plugin.v1.PreDestroyResponse
+	(*ProvisionRequest)(nil),                   // 42: sc.plugin.v1.ProvisionRequest
+	(*ProvisionResponse)(nil),                  // 43: sc.plugin.v1.ProvisionResponse
+	(*VmHostsRequest)(nil),                     // 44: sc.plugin.v1.VmHostsRequest
+	(*VmPortRange)(nil),                        // 45: sc.plugin.v1.VmPortRange
+	(*VmHostsResponse)(nil),                    // 46: sc.plugin.v1.VmHostsResponse
+	(*VmHostFacts)(nil),                        // 47: sc.plugin.v1.VmHostFacts
+	(*OutputValue)(nil),                        // 48: sc.plugin.v1.OutputValue
+	(*ResourcePropertyRef)(nil),                // 49: sc.plugin.v1.ResourcePropertyRef
+	(*ResolveSecretRequest)(nil),               // 50: sc.plugin.v1.ResolveSecretRequest
+	(*ResolveSecretResponse)(nil),              // 51: sc.plugin.v1.ResolveSecretResponse
+	(*ResolveCredentialRequest)(nil),           // 52: sc.plugin.v1.ResolveCredentialRequest
+	(*ResolveCredentialResponse)(nil),          // 53: sc.plugin.v1.ResolveCredentialResponse
+	(*LogStreamRequest)(nil),                   // 54: sc.plugin.v1.LogStreamRequest
+	(*PluginLogEvent)(nil),                     // 55: sc.plugin.v1.PluginLogEvent
+	(*PeerInvokeRequest)(nil),                  // 56: sc.plugin.v1.PeerInvokeRequest
+	(*PeerInvokeResponse)(nil),                 // 57: sc.plugin.v1.PeerInvokeResponse
+	nil,                                        // 58: sc.plugin.v1.RequestHeader.ProviderUrnsEntry
+	nil,                                        // 59: sc.plugin.v1.InputMap.FieldsEntry
+	nil,                                        // 60: sc.plugin.v1.SchemaResponse.ComponentAllowedOverridesEntry
+	nil,                                        // 61: sc.plugin.v1.SchemaResponse.ComponentDefaultsEntry
+	nil,                                        // 62: sc.plugin.v1.SchemaResponse.ComponentSecretEnvMapEntry
+	nil,                                        // 63: sc.plugin.v1.SchemaResponse.ComponentProvisionOnlyFieldsEntry
+	nil,                                        // 64: sc.plugin.v1.StringMap.EntriesEntry
+	nil,                                        // 65: sc.plugin.v1.InitStateStoreRequest.ConfigEntry
+	nil,                                        // 66: sc.plugin.v1.InitStateStoreResponse.EnvEntry
+	nil,                                        // 67: sc.plugin.v1.InitSecretsProviderRequest.ConfigEntry
+	nil,                                        // 68: sc.plugin.v1.InitSecretsProviderResponse.EnvEntry
+	nil,                                        // 69: sc.plugin.v1.ProviderRequest.InputsEntry
+	nil,                                        // 70: sc.plugin.v1.ComputeProcessRequest.InputsEntry
+	nil,                                        // 71: sc.plugin.v1.ComputeProcessRequest.DependencyOutputsEntry
+	nil,                                        // 72: sc.plugin.v1.ComputeProcessResponse.EnvEntry
+	nil,                                        // 73: sc.plugin.v1.ComputeProcessResponse.PlaceholdersEntry
+	nil,                                        // 74: sc.plugin.v1.ConvertStackConfigRequest.StackConfigEntry
+	nil,                                        // 75: sc.plugin.v1.ConvertStackConfigRequest.TemplateConfigEntry
+	nil,                                        // 76: sc.plugin.v1.ConvertStackConfigResponse.InputEntry
+	nil,                                        // 77: sc.plugin.v1.TemplateExtension.ValuesEntry
+	nil,                                        // 78: sc.plugin.v1.ProvisionRegistrarRequest.ConfigEntry
+	nil,                                        // 79: sc.plugin.v1.PreDestroyRequest.StackOutputsEntry
+	nil,                                        // 80: sc.plugin.v1.PreDestroyUsedResource.InputsEntry
+	nil,                                        // 81: sc.plugin.v1.PreDestroyUsedResource.ParentOutputsEntry
+	nil,                                        // 82: sc.plugin.v1.ProvisionRequest.InputsEntry
+	nil,                                        // 83: sc.plugin.v1.ProvisionRequest.DependencyOutputsEntry
+	nil,                                        // 84: sc.plugin.v1.ProvisionResponse.OutputsEntry
+	nil,                                        // 85: sc.plugin.v1.ProvisionResponse.EnvEntry
 }
 var file_v1_plugin_proto_depIdxs = []int32{
-	57,  // 0: sc.plugin.v1.RequestHeader.provider_urns:type_name -> sc.plugin.v1.RequestHeader.ProviderUrnsEntry
+	58,  // 0: sc.plugin.v1.RequestHeader.provider_urns:type_name -> sc.plugin.v1.RequestHeader.ProviderUrnsEntry
 	4,   // 1: sc.plugin.v1.InputValue.list_value:type_name -> sc.plugin.v1.InputList
 	5,   // 2: sc.plugin.v1.InputValue.map_value:type_name -> sc.plugin.v1.InputMap
 	3,   // 3: sc.plugin.v1.InputList.items:type_name -> sc.plugin.v1.InputValue
-	58,  // 4: sc.plugin.v1.InputMap.fields:type_name -> sc.plugin.v1.InputMap.FieldsEntry
+	59,  // 4: sc.plugin.v1.InputMap.fields:type_name -> sc.plugin.v1.InputMap.FieldsEntry
 	2,   // 5: sc.plugin.v1.SchemaRequest.header:type_name -> sc.plugin.v1.RequestHeader
 	12,  // 6: sc.plugin.v1.SchemaResponse.pulumi_plugins:type_name -> sc.plugin.v1.PulumiPluginRequirement
 	10,  // 7: sc.plugin.v1.SchemaResponse.vm_drivers:type_name -> sc.plugin.v1.VmDriverSpec
-	59,  // 8: sc.plugin.v1.SchemaResponse.component_allowed_overrides:type_name -> sc.plugin.v1.SchemaResponse.ComponentAllowedOverridesEntry
-	60,  // 9: sc.plugin.v1.SchemaResponse.component_defaults:type_name -> sc.plugin.v1.SchemaResponse.ComponentDefaultsEntry
-	61,  // 10: sc.plugin.v1.SchemaResponse.component_secret_env_map:type_name -> sc.plugin.v1.SchemaResponse.ComponentSecretEnvMapEntry
-	62,  // 11: sc.plugin.v1.SchemaResponse.component_provision_only_fields:type_name -> sc.plugin.v1.SchemaResponse.ComponentProvisionOnlyFieldsEntry
-	63,  // 12: sc.plugin.v1.StringMap.entries:type_name -> sc.plugin.v1.StringMap.EntriesEntry
+	60,  // 8: sc.plugin.v1.SchemaResponse.component_allowed_overrides:type_name -> sc.plugin.v1.SchemaResponse.ComponentAllowedOverridesEntry
+	61,  // 9: sc.plugin.v1.SchemaResponse.component_defaults:type_name -> sc.plugin.v1.SchemaResponse.ComponentDefaultsEntry
+	62,  // 10: sc.plugin.v1.SchemaResponse.component_secret_env_map:type_name -> sc.plugin.v1.SchemaResponse.ComponentSecretEnvMapEntry
+	63,  // 11: sc.plugin.v1.SchemaResponse.component_provision_only_fields:type_name -> sc.plugin.v1.SchemaResponse.ComponentProvisionOnlyFieldsEntry
+	64,  // 12: sc.plugin.v1.StringMap.entries:type_name -> sc.plugin.v1.StringMap.EntriesEntry
 	11,  // 13: sc.plugin.v1.VmDriverSpec.capabilities:type_name -> sc.plugin.v1.VmCapabilities
 	2,   // 14: sc.plugin.v1.InitStateStoreRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	64,  // 15: sc.plugin.v1.InitStateStoreRequest.config:type_name -> sc.plugin.v1.InitStateStoreRequest.ConfigEntry
-	65,  // 16: sc.plugin.v1.InitStateStoreResponse.env:type_name -> sc.plugin.v1.InitStateStoreResponse.EnvEntry
+	65,  // 15: sc.plugin.v1.InitStateStoreRequest.config:type_name -> sc.plugin.v1.InitStateStoreRequest.ConfigEntry
+	66,  // 16: sc.plugin.v1.InitStateStoreResponse.env:type_name -> sc.plugin.v1.InitStateStoreResponse.EnvEntry
 	2,   // 17: sc.plugin.v1.InitSecretsProviderRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	66,  // 18: sc.plugin.v1.InitSecretsProviderRequest.config:type_name -> sc.plugin.v1.InitSecretsProviderRequest.ConfigEntry
-	67,  // 19: sc.plugin.v1.InitSecretsProviderResponse.env:type_name -> sc.plugin.v1.InitSecretsProviderResponse.EnvEntry
+	67,  // 18: sc.plugin.v1.InitSecretsProviderRequest.config:type_name -> sc.plugin.v1.InitSecretsProviderRequest.ConfigEntry
+	68,  // 19: sc.plugin.v1.InitSecretsProviderResponse.env:type_name -> sc.plugin.v1.InitSecretsProviderResponse.EnvEntry
 	2,   // 20: sc.plugin.v1.ProviderRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	68,  // 21: sc.plugin.v1.ProviderRequest.inputs:type_name -> sc.plugin.v1.ProviderRequest.InputsEntry
+	69,  // 21: sc.plugin.v1.ProviderRequest.inputs:type_name -> sc.plugin.v1.ProviderRequest.InputsEntry
 	2,   // 22: sc.plugin.v1.ComputeProcessRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	69,  // 23: sc.plugin.v1.ComputeProcessRequest.inputs:type_name -> sc.plugin.v1.ComputeProcessRequest.InputsEntry
-	70,  // 24: sc.plugin.v1.ComputeProcessRequest.dependency_outputs:type_name -> sc.plugin.v1.ComputeProcessRequest.DependencyOutputsEntry
+	70,  // 23: sc.plugin.v1.ComputeProcessRequest.inputs:type_name -> sc.plugin.v1.ComputeProcessRequest.InputsEntry
+	71,  // 24: sc.plugin.v1.ComputeProcessRequest.dependency_outputs:type_name -> sc.plugin.v1.ComputeProcessRequest.DependencyOutputsEntry
 	27,  // 25: sc.plugin.v1.ComputeProcessRequest.compute_env_vars:type_name -> sc.plugin.v1.ComputeEnvVariable
 	2,   // 26: sc.plugin.v1.PluginInvokeRequest.header:type_name -> sc.plugin.v1.RequestHeader
 	2,   // 27: sc.plugin.v1.PreProvisionRequest.header:type_name -> sc.plugin.v1.RequestHeader
 	28,  // 28: sc.plugin.v1.PreProvisionResponse.tpl_extensions:type_name -> sc.plugin.v1.TemplateExtension
 	27,  // 29: sc.plugin.v1.PreProvisionResponse.env_vars:type_name -> sc.plugin.v1.ComputeEnvVariable
-	71,  // 30: sc.plugin.v1.ComputeProcessResponse.env:type_name -> sc.plugin.v1.ComputeProcessResponse.EnvEntry
-	72,  // 31: sc.plugin.v1.ComputeProcessResponse.placeholders:type_name -> sc.plugin.v1.ComputeProcessResponse.PlaceholdersEntry
+	72,  // 30: sc.plugin.v1.ComputeProcessResponse.env:type_name -> sc.plugin.v1.ComputeProcessResponse.EnvEntry
+	73,  // 31: sc.plugin.v1.ComputeProcessResponse.placeholders:type_name -> sc.plugin.v1.ComputeProcessResponse.PlaceholdersEntry
 	27,  // 32: sc.plugin.v1.ComputeProcessResponse.env_vars:type_name -> sc.plugin.v1.ComputeEnvVariable
 	28,  // 33: sc.plugin.v1.ComputeProcessResponse.tpl_extensions:type_name -> sc.plugin.v1.TemplateExtension
 	2,   // 34: sc.plugin.v1.ConvertStackConfigRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	73,  // 35: sc.plugin.v1.ConvertStackConfigRequest.stack_config:type_name -> sc.plugin.v1.ConvertStackConfigRequest.StackConfigEntry
-	74,  // 36: sc.plugin.v1.ConvertStackConfigRequest.template_config:type_name -> sc.plugin.v1.ConvertStackConfigRequest.TemplateConfigEntry
-	75,  // 37: sc.plugin.v1.ConvertStackConfigResponse.input:type_name -> sc.plugin.v1.ConvertStackConfigResponse.InputEntry
+	74,  // 35: sc.plugin.v1.ConvertStackConfigRequest.stack_config:type_name -> sc.plugin.v1.ConvertStackConfigRequest.StackConfigEntry
+	75,  // 36: sc.plugin.v1.ConvertStackConfigRequest.template_config:type_name -> sc.plugin.v1.ConvertStackConfigRequest.TemplateConfigEntry
+	76,  // 37: sc.plugin.v1.ConvertStackConfigResponse.input:type_name -> sc.plugin.v1.ConvertStackConfigResponse.InputEntry
 	0,   // 38: sc.plugin.v1.TemplateExtension.kind:type_name -> sc.plugin.v1.TemplateExtensionKind
-	76,  // 39: sc.plugin.v1.TemplateExtension.values:type_name -> sc.plugin.v1.TemplateExtension.ValuesEntry
+	77,  // 39: sc.plugin.v1.TemplateExtension.values:type_name -> sc.plugin.v1.TemplateExtension.ValuesEntry
 	2,   // 40: sc.plugin.v1.ProvisionRegistrarRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	77,  // 41: sc.plugin.v1.ProvisionRegistrarRequest.config:type_name -> sc.plugin.v1.ProvisionRegistrarRequest.ConfigEntry
+	78,  // 41: sc.plugin.v1.ProvisionRegistrarRequest.config:type_name -> sc.plugin.v1.ProvisionRegistrarRequest.ConfigEntry
 	2,   // 42: sc.plugin.v1.NewDnsRecordRequest.header:type_name -> sc.plugin.v1.RequestHeader
 	2,   // 43: sc.plugin.v1.NewOverrideHeaderRuleRequest.header:type_name -> sc.plugin.v1.RequestHeader
 	34,  // 44: sc.plugin.v1.NewOverrideHeaderRuleRequest.basic_auth:type_name -> sc.plugin.v1.BasicAuthMsg
 	35,  // 45: sc.plugin.v1.NewOverrideHeaderRuleRequest.override_pages:type_name -> sc.plugin.v1.OverridePagesMsg
 	2,   // 46: sc.plugin.v1.ProvisionDomainForEndpointRequest.header:type_name -> sc.plugin.v1.RequestHeader
 	2,   // 47: sc.plugin.v1.PreDestroyRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	78,  // 48: sc.plugin.v1.PreDestroyRequest.stack_outputs:type_name -> sc.plugin.v1.PreDestroyRequest.StackOutputsEntry
-	2,   // 49: sc.plugin.v1.ProvisionRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	79,  // 50: sc.plugin.v1.ProvisionRequest.inputs:type_name -> sc.plugin.v1.ProvisionRequest.InputsEntry
-	80,  // 51: sc.plugin.v1.ProvisionRequest.dependency_outputs:type_name -> sc.plugin.v1.ProvisionRequest.DependencyOutputsEntry
-	27,  // 52: sc.plugin.v1.ProvisionRequest.compute_env_vars:type_name -> sc.plugin.v1.ComputeEnvVariable
-	81,  // 53: sc.plugin.v1.ProvisionResponse.outputs:type_name -> sc.plugin.v1.ProvisionResponse.OutputsEntry
-	82,  // 54: sc.plugin.v1.ProvisionResponse.env:type_name -> sc.plugin.v1.ProvisionResponse.EnvEntry
-	2,   // 55: sc.plugin.v1.VmHostsRequest.header:type_name -> sc.plugin.v1.RequestHeader
-	44,  // 56: sc.plugin.v1.VmHostsRequest.ports:type_name -> sc.plugin.v1.VmPortRange
-	46,  // 57: sc.plugin.v1.VmHostsResponse.hosts:type_name -> sc.plugin.v1.VmHostFacts
-	47,  // 58: sc.plugin.v1.VmHostFacts.address:type_name -> sc.plugin.v1.OutputValue
-	47,  // 59: sc.plugin.v1.VmHostFacts.private_key:type_name -> sc.plugin.v1.OutputValue
-	47,  // 60: sc.plugin.v1.VmHostFacts.private_key_password:type_name -> sc.plugin.v1.OutputValue
-	47,  // 61: sc.plugin.v1.VmHostFacts.host_key:type_name -> sc.plugin.v1.OutputValue
-	48,  // 62: sc.plugin.v1.OutputValue.ref:type_name -> sc.plugin.v1.ResourcePropertyRef
-	1,   // 63: sc.plugin.v1.PluginLogEvent.severity:type_name -> sc.plugin.v1.LogSeverity
-	3,   // 64: sc.plugin.v1.InputMap.FieldsEntry.value:type_name -> sc.plugin.v1.InputValue
-	8,   // 65: sc.plugin.v1.SchemaResponse.ComponentAllowedOverridesEntry.value:type_name -> sc.plugin.v1.StringList
-	9,   // 66: sc.plugin.v1.SchemaResponse.ComponentSecretEnvMapEntry.value:type_name -> sc.plugin.v1.StringMap
-	8,   // 67: sc.plugin.v1.SchemaResponse.ComponentProvisionOnlyFieldsEntry.value:type_name -> sc.plugin.v1.StringList
-	3,   // 68: sc.plugin.v1.InitStateStoreRequest.ConfigEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,   // 69: sc.plugin.v1.InitStateStoreResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,   // 70: sc.plugin.v1.InitSecretsProviderRequest.ConfigEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,   // 71: sc.plugin.v1.InitSecretsProviderResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,   // 72: sc.plugin.v1.ProviderRequest.InputsEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,   // 73: sc.plugin.v1.ComputeProcessRequest.InputsEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,   // 74: sc.plugin.v1.ComputeProcessResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,   // 75: sc.plugin.v1.ConvertStackConfigRequest.StackConfigEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,   // 76: sc.plugin.v1.ConvertStackConfigRequest.TemplateConfigEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,   // 77: sc.plugin.v1.ConvertStackConfigResponse.InputEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,   // 78: sc.plugin.v1.ProvisionRegistrarRequest.ConfigEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,   // 79: sc.plugin.v1.ProvisionRequest.InputsEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,   // 80: sc.plugin.v1.ProvisionResponse.OutputsEntry.value:type_name -> sc.plugin.v1.InputValue
-	3,   // 81: sc.plugin.v1.ProvisionResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
-	6,   // 82: sc.plugin.v1.SCCloudPlugin.Schema:input_type -> sc.plugin.v1.SchemaRequest
-	13,  // 83: sc.plugin.v1.SCCloudPlugin.InitStateStore:input_type -> sc.plugin.v1.InitStateStoreRequest
-	15,  // 84: sc.plugin.v1.SCCloudPlugin.InitSecretsProvider:input_type -> sc.plugin.v1.InitSecretsProviderRequest
-	17,  // 85: sc.plugin.v1.SCCloudPlugin.Provider:input_type -> sc.plugin.v1.ProviderRequest
-	41,  // 86: sc.plugin.v1.SCCloudPlugin.Provision:input_type -> sc.plugin.v1.ProvisionRequest
-	19,  // 87: sc.plugin.v1.SCCloudPlugin.ComputeProcess:input_type -> sc.plugin.v1.ComputeProcessRequest
-	22,  // 88: sc.plugin.v1.SCCloudPlugin.PreProvision:input_type -> sc.plugin.v1.PreProvisionRequest
-	25,  // 89: sc.plugin.v1.SCCloudPlugin.ConvertStackConfig:input_type -> sc.plugin.v1.ConvertStackConfigRequest
-	29,  // 90: sc.plugin.v1.SCCloudPlugin.ProvisionRegistrar:input_type -> sc.plugin.v1.ProvisionRegistrarRequest
-	31,  // 91: sc.plugin.v1.SCCloudPlugin.NewDnsRecord:input_type -> sc.plugin.v1.NewDnsRecordRequest
-	33,  // 92: sc.plugin.v1.SCCloudPlugin.NewOverrideHeaderRule:input_type -> sc.plugin.v1.NewOverrideHeaderRuleRequest
-	37,  // 93: sc.plugin.v1.SCCloudPlugin.ProvisionDomainForEndpoint:input_type -> sc.plugin.v1.ProvisionDomainForEndpointRequest
-	39,  // 94: sc.plugin.v1.SCCloudPlugin.PreDestroy:input_type -> sc.plugin.v1.PreDestroyRequest
-	43,  // 95: sc.plugin.v1.SCCloudPlugin.VmHosts:input_type -> sc.plugin.v1.VmHostsRequest
-	53,  // 96: sc.plugin.v1.SCCloudPlugin.LogStream:input_type -> sc.plugin.v1.LogStreamRequest
-	20,  // 97: sc.plugin.v1.SCCloudPlugin.PluginInvoke:input_type -> sc.plugin.v1.PluginInvokeRequest
-	49,  // 98: sc.plugin.v1.SCCore.ResolveSecret:input_type -> sc.plugin.v1.ResolveSecretRequest
-	51,  // 99: sc.plugin.v1.SCCore.ResolveCredential:input_type -> sc.plugin.v1.ResolveCredentialRequest
-	55,  // 100: sc.plugin.v1.SCCore.PeerInvoke:input_type -> sc.plugin.v1.PeerInvokeRequest
-	7,   // 101: sc.plugin.v1.SCCloudPlugin.Schema:output_type -> sc.plugin.v1.SchemaResponse
-	14,  // 102: sc.plugin.v1.SCCloudPlugin.InitStateStore:output_type -> sc.plugin.v1.InitStateStoreResponse
-	16,  // 103: sc.plugin.v1.SCCloudPlugin.InitSecretsProvider:output_type -> sc.plugin.v1.InitSecretsProviderResponse
-	18,  // 104: sc.plugin.v1.SCCloudPlugin.Provider:output_type -> sc.plugin.v1.ProviderResponse
-	42,  // 105: sc.plugin.v1.SCCloudPlugin.Provision:output_type -> sc.plugin.v1.ProvisionResponse
-	24,  // 106: sc.plugin.v1.SCCloudPlugin.ComputeProcess:output_type -> sc.plugin.v1.ComputeProcessResponse
-	23,  // 107: sc.plugin.v1.SCCloudPlugin.PreProvision:output_type -> sc.plugin.v1.PreProvisionResponse
-	26,  // 108: sc.plugin.v1.SCCloudPlugin.ConvertStackConfig:output_type -> sc.plugin.v1.ConvertStackConfigResponse
-	30,  // 109: sc.plugin.v1.SCCloudPlugin.ProvisionRegistrar:output_type -> sc.plugin.v1.ProvisionRegistrarResponse
-	32,  // 110: sc.plugin.v1.SCCloudPlugin.NewDnsRecord:output_type -> sc.plugin.v1.NewDnsRecordResponse
-	36,  // 111: sc.plugin.v1.SCCloudPlugin.NewOverrideHeaderRule:output_type -> sc.plugin.v1.NewOverrideHeaderRuleResponse
-	38,  // 112: sc.plugin.v1.SCCloudPlugin.ProvisionDomainForEndpoint:output_type -> sc.plugin.v1.ProvisionDomainForEndpointResponse
-	40,  // 113: sc.plugin.v1.SCCloudPlugin.PreDestroy:output_type -> sc.plugin.v1.PreDestroyResponse
-	45,  // 114: sc.plugin.v1.SCCloudPlugin.VmHosts:output_type -> sc.plugin.v1.VmHostsResponse
-	54,  // 115: sc.plugin.v1.SCCloudPlugin.LogStream:output_type -> sc.plugin.v1.PluginLogEvent
-	21,  // 116: sc.plugin.v1.SCCloudPlugin.PluginInvoke:output_type -> sc.plugin.v1.PluginInvokeResponse
-	50,  // 117: sc.plugin.v1.SCCore.ResolveSecret:output_type -> sc.plugin.v1.ResolveSecretResponse
-	52,  // 118: sc.plugin.v1.SCCore.ResolveCredential:output_type -> sc.plugin.v1.ResolveCredentialResponse
-	56,  // 119: sc.plugin.v1.SCCore.PeerInvoke:output_type -> sc.plugin.v1.PeerInvokeResponse
-	101, // [101:120] is the sub-list for method output_type
-	82,  // [82:101] is the sub-list for method input_type
-	82,  // [82:82] is the sub-list for extension type_name
-	82,  // [82:82] is the sub-list for extension extendee
-	0,   // [0:82] is the sub-list for field type_name
+	79,  // 48: sc.plugin.v1.PreDestroyRequest.stack_outputs:type_name -> sc.plugin.v1.PreDestroyRequest.StackOutputsEntry
+	40,  // 49: sc.plugin.v1.PreDestroyRequest.used_resources:type_name -> sc.plugin.v1.PreDestroyUsedResource
+	80,  // 50: sc.plugin.v1.PreDestroyUsedResource.inputs:type_name -> sc.plugin.v1.PreDestroyUsedResource.InputsEntry
+	81,  // 51: sc.plugin.v1.PreDestroyUsedResource.parent_outputs:type_name -> sc.plugin.v1.PreDestroyUsedResource.ParentOutputsEntry
+	2,   // 52: sc.plugin.v1.ProvisionRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	82,  // 53: sc.plugin.v1.ProvisionRequest.inputs:type_name -> sc.plugin.v1.ProvisionRequest.InputsEntry
+	83,  // 54: sc.plugin.v1.ProvisionRequest.dependency_outputs:type_name -> sc.plugin.v1.ProvisionRequest.DependencyOutputsEntry
+	27,  // 55: sc.plugin.v1.ProvisionRequest.compute_env_vars:type_name -> sc.plugin.v1.ComputeEnvVariable
+	84,  // 56: sc.plugin.v1.ProvisionResponse.outputs:type_name -> sc.plugin.v1.ProvisionResponse.OutputsEntry
+	85,  // 57: sc.plugin.v1.ProvisionResponse.env:type_name -> sc.plugin.v1.ProvisionResponse.EnvEntry
+	2,   // 58: sc.plugin.v1.VmHostsRequest.header:type_name -> sc.plugin.v1.RequestHeader
+	45,  // 59: sc.plugin.v1.VmHostsRequest.ports:type_name -> sc.plugin.v1.VmPortRange
+	47,  // 60: sc.plugin.v1.VmHostsResponse.hosts:type_name -> sc.plugin.v1.VmHostFacts
+	48,  // 61: sc.plugin.v1.VmHostFacts.address:type_name -> sc.plugin.v1.OutputValue
+	48,  // 62: sc.plugin.v1.VmHostFacts.private_key:type_name -> sc.plugin.v1.OutputValue
+	48,  // 63: sc.plugin.v1.VmHostFacts.private_key_password:type_name -> sc.plugin.v1.OutputValue
+	48,  // 64: sc.plugin.v1.VmHostFacts.host_key:type_name -> sc.plugin.v1.OutputValue
+	49,  // 65: sc.plugin.v1.OutputValue.ref:type_name -> sc.plugin.v1.ResourcePropertyRef
+	1,   // 66: sc.plugin.v1.PluginLogEvent.severity:type_name -> sc.plugin.v1.LogSeverity
+	3,   // 67: sc.plugin.v1.InputMap.FieldsEntry.value:type_name -> sc.plugin.v1.InputValue
+	8,   // 68: sc.plugin.v1.SchemaResponse.ComponentAllowedOverridesEntry.value:type_name -> sc.plugin.v1.StringList
+	9,   // 69: sc.plugin.v1.SchemaResponse.ComponentSecretEnvMapEntry.value:type_name -> sc.plugin.v1.StringMap
+	8,   // 70: sc.plugin.v1.SchemaResponse.ComponentProvisionOnlyFieldsEntry.value:type_name -> sc.plugin.v1.StringList
+	3,   // 71: sc.plugin.v1.InitStateStoreRequest.ConfigEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 72: sc.plugin.v1.InitStateStoreResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 73: sc.plugin.v1.InitSecretsProviderRequest.ConfigEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 74: sc.plugin.v1.InitSecretsProviderResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 75: sc.plugin.v1.ProviderRequest.InputsEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 76: sc.plugin.v1.ComputeProcessRequest.InputsEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 77: sc.plugin.v1.ComputeProcessResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 78: sc.plugin.v1.ConvertStackConfigRequest.StackConfigEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 79: sc.plugin.v1.ConvertStackConfigRequest.TemplateConfigEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 80: sc.plugin.v1.ConvertStackConfigResponse.InputEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 81: sc.plugin.v1.ProvisionRegistrarRequest.ConfigEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 82: sc.plugin.v1.PreDestroyUsedResource.InputsEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 83: sc.plugin.v1.ProvisionRequest.InputsEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 84: sc.plugin.v1.ProvisionResponse.OutputsEntry.value:type_name -> sc.plugin.v1.InputValue
+	3,   // 85: sc.plugin.v1.ProvisionResponse.EnvEntry.value:type_name -> sc.plugin.v1.InputValue
+	6,   // 86: sc.plugin.v1.SCCloudPlugin.Schema:input_type -> sc.plugin.v1.SchemaRequest
+	13,  // 87: sc.plugin.v1.SCCloudPlugin.InitStateStore:input_type -> sc.plugin.v1.InitStateStoreRequest
+	15,  // 88: sc.plugin.v1.SCCloudPlugin.InitSecretsProvider:input_type -> sc.plugin.v1.InitSecretsProviderRequest
+	17,  // 89: sc.plugin.v1.SCCloudPlugin.Provider:input_type -> sc.plugin.v1.ProviderRequest
+	42,  // 90: sc.plugin.v1.SCCloudPlugin.Provision:input_type -> sc.plugin.v1.ProvisionRequest
+	19,  // 91: sc.plugin.v1.SCCloudPlugin.ComputeProcess:input_type -> sc.plugin.v1.ComputeProcessRequest
+	22,  // 92: sc.plugin.v1.SCCloudPlugin.PreProvision:input_type -> sc.plugin.v1.PreProvisionRequest
+	25,  // 93: sc.plugin.v1.SCCloudPlugin.ConvertStackConfig:input_type -> sc.plugin.v1.ConvertStackConfigRequest
+	29,  // 94: sc.plugin.v1.SCCloudPlugin.ProvisionRegistrar:input_type -> sc.plugin.v1.ProvisionRegistrarRequest
+	31,  // 95: sc.plugin.v1.SCCloudPlugin.NewDnsRecord:input_type -> sc.plugin.v1.NewDnsRecordRequest
+	33,  // 96: sc.plugin.v1.SCCloudPlugin.NewOverrideHeaderRule:input_type -> sc.plugin.v1.NewOverrideHeaderRuleRequest
+	37,  // 97: sc.plugin.v1.SCCloudPlugin.ProvisionDomainForEndpoint:input_type -> sc.plugin.v1.ProvisionDomainForEndpointRequest
+	39,  // 98: sc.plugin.v1.SCCloudPlugin.PreDestroy:input_type -> sc.plugin.v1.PreDestroyRequest
+	44,  // 99: sc.plugin.v1.SCCloudPlugin.VmHosts:input_type -> sc.plugin.v1.VmHostsRequest
+	54,  // 100: sc.plugin.v1.SCCloudPlugin.LogStream:input_type -> sc.plugin.v1.LogStreamRequest
+	20,  // 101: sc.plugin.v1.SCCloudPlugin.PluginInvoke:input_type -> sc.plugin.v1.PluginInvokeRequest
+	50,  // 102: sc.plugin.v1.SCCore.ResolveSecret:input_type -> sc.plugin.v1.ResolveSecretRequest
+	52,  // 103: sc.plugin.v1.SCCore.ResolveCredential:input_type -> sc.plugin.v1.ResolveCredentialRequest
+	56,  // 104: sc.plugin.v1.SCCore.PeerInvoke:input_type -> sc.plugin.v1.PeerInvokeRequest
+	7,   // 105: sc.plugin.v1.SCCloudPlugin.Schema:output_type -> sc.plugin.v1.SchemaResponse
+	14,  // 106: sc.plugin.v1.SCCloudPlugin.InitStateStore:output_type -> sc.plugin.v1.InitStateStoreResponse
+	16,  // 107: sc.plugin.v1.SCCloudPlugin.InitSecretsProvider:output_type -> sc.plugin.v1.InitSecretsProviderResponse
+	18,  // 108: sc.plugin.v1.SCCloudPlugin.Provider:output_type -> sc.plugin.v1.ProviderResponse
+	43,  // 109: sc.plugin.v1.SCCloudPlugin.Provision:output_type -> sc.plugin.v1.ProvisionResponse
+	24,  // 110: sc.plugin.v1.SCCloudPlugin.ComputeProcess:output_type -> sc.plugin.v1.ComputeProcessResponse
+	23,  // 111: sc.plugin.v1.SCCloudPlugin.PreProvision:output_type -> sc.plugin.v1.PreProvisionResponse
+	26,  // 112: sc.plugin.v1.SCCloudPlugin.ConvertStackConfig:output_type -> sc.plugin.v1.ConvertStackConfigResponse
+	30,  // 113: sc.plugin.v1.SCCloudPlugin.ProvisionRegistrar:output_type -> sc.plugin.v1.ProvisionRegistrarResponse
+	32,  // 114: sc.plugin.v1.SCCloudPlugin.NewDnsRecord:output_type -> sc.plugin.v1.NewDnsRecordResponse
+	36,  // 115: sc.plugin.v1.SCCloudPlugin.NewOverrideHeaderRule:output_type -> sc.plugin.v1.NewOverrideHeaderRuleResponse
+	38,  // 116: sc.plugin.v1.SCCloudPlugin.ProvisionDomainForEndpoint:output_type -> sc.plugin.v1.ProvisionDomainForEndpointResponse
+	41,  // 117: sc.plugin.v1.SCCloudPlugin.PreDestroy:output_type -> sc.plugin.v1.PreDestroyResponse
+	46,  // 118: sc.plugin.v1.SCCloudPlugin.VmHosts:output_type -> sc.plugin.v1.VmHostsResponse
+	55,  // 119: sc.plugin.v1.SCCloudPlugin.LogStream:output_type -> sc.plugin.v1.PluginLogEvent
+	21,  // 120: sc.plugin.v1.SCCloudPlugin.PluginInvoke:output_type -> sc.plugin.v1.PluginInvokeResponse
+	51,  // 121: sc.plugin.v1.SCCore.ResolveSecret:output_type -> sc.plugin.v1.ResolveSecretResponse
+	53,  // 122: sc.plugin.v1.SCCore.ResolveCredential:output_type -> sc.plugin.v1.ResolveCredentialResponse
+	57,  // 123: sc.plugin.v1.SCCore.PeerInvoke:output_type -> sc.plugin.v1.PeerInvokeResponse
+	105, // [105:124] is the sub-list for method output_type
+	86,  // [86:105] is the sub-list for method input_type
+	86,  // [86:86] is the sub-list for extension type_name
+	86,  // [86:86] is the sub-list for extension extendee
+	0,   // [0:86] is the sub-list for field type_name
 }
 
 func init() { file_v1_plugin_proto_init() }
@@ -5910,7 +6036,7 @@ func file_v1_plugin_proto_init() {
 		(*InputValue_SecretRef)(nil),
 	}
 	file_v1_plugin_proto_msgTypes[29].OneofWrappers = []any{}
-	file_v1_plugin_proto_msgTypes[45].OneofWrappers = []any{
+	file_v1_plugin_proto_msgTypes[46].OneofWrappers = []any{
 		(*OutputValue_Literal)(nil),
 		(*OutputValue_Ref)(nil),
 	}
@@ -5920,7 +6046,7 @@ func file_v1_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_v1_plugin_proto_rawDesc), len(file_v1_plugin_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   81,
+			NumMessages:   84,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

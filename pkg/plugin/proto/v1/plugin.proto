@@ -1234,6 +1234,29 @@ message PreDestroyRequest {
   // reads env name + dry-run flags off this. JSON because DestroyParams
   // embeds StackParams which carries map fields that evolve.
   bytes destroy_params_json = 5;
+  // Set only on a child (consumer) stack destroy: the child's `uses:`
+  // entries whose type this plugin owns, in declaration order, carrying what
+  // ComputeProcess got for the same resource at deploy time, so a component
+  // can deregister the consumer. Empty on a parent-stack destroy and on
+  // cores that predate the field.
+  repeated PreDestroyUsedResource used_resources = 6;
+}
+
+message PreDestroyUsedResource {
+  string resource_name = 1;
+  string resource_type = 2;
+  // Same as ComputeProcessRequest.inputs / component_raw: the consumer view
+  // of the resource's server.yaml config, provision-only fields stripped,
+  // placeholders resolved as on deploy.
+  map<string, InputValue> inputs = 3;
+  bytes component_raw = 4;
+  // Same as ComputeProcessRequest.parent_info_json.
+  bytes parent_info_json = 5;
+  // The parent stack's outputs the component owns: keys starting with
+  // `<resource_name>-` (e.g. `<resource_name>-service-url`) or with its
+  // dispatched template's `<parent_stack>-<resource_name>-<env>-`. Each is
+  // the JSON of auto.OutputValue, same encoding as stack_outputs.
+  map<string, bytes> parent_outputs = 6;
 }
 
 message PreDestroyResponse {

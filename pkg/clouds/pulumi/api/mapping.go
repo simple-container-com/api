@@ -20,8 +20,26 @@ type (
 	RegistrarFunc           func(sdkCtx *sdk.Context, desc api.RegistrarDescriptor, params ProvisionParams) (Registrar, error)
 	InitStateStoreFunc      func(ctx context.Context, authCfg api.StateStorageConfig, log logger.Logger) error
 	InitSecretsProviderFunc func(ctx context.Context, log logger.Logger) (secretsProviderURL string, passphrase string, env map[string]string, err error)
-	PreDestroyHookFunc      func(ctx context.Context, stack api.Stack, params api.DestroyParams, stackSource auto.Stack, log logger.Logger)
+	PreDestroyHookFunc      func(ctx context.Context, stack api.Stack, params api.DestroyParams, stackSource auto.Stack, pdc PreDestroyContext, log logger.Logger)
 )
+
+// PreDestroyContext is what a pre-destroy hook gets beyond the stack itself.
+type PreDestroyContext struct {
+	DryRun bool
+	// UsedResources is set on a child stack destroy only: the child's
+	// plugin-owned `uses:` entries, in declaration order.
+	UsedResources []PreDestroyUsedResource
+}
+
+// PreDestroyUsedResource is one `uses:` entry of the child being destroyed.
+type PreDestroyUsedResource struct {
+	// Descriptor is the server.yaml resource as deploy resolves it; the
+	// sidecar applies api.ConsumerView before it crosses the bus.
+	Descriptor  api.ResourceDescriptor
+	ParentStack *ParentInfo
+	// ParentOutputs holds the parent stack outputs keyed `<name>-*`.
+	ParentOutputs auto.OutputMap
+}
 
 var (
 	InitStateStoreFuncByType      = map[string]InitStateStoreFunc{}
