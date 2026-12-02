@@ -443,7 +443,8 @@ func (b *preEnginePluginBundle) RegisterSidecars() error {
 
 		// PreDestroy hook: one per plugin, no type keying — plugin chooses
 		// internally what to clean up based on request_type at call time.
-		pApi.RegisterPreDestroyHook(b.makePreDestroySidecar(cli, pluginName))
+		ownedTypes := append(append([]string{}, schema.GetResourceTypes()...), schema.GetComputeProcessorTypes()...)
+		pApi.RegisterPreDestroyHook(b.makePreDestroySidecar(cli, pluginName, ownedTypes))
 	}
 	return nil
 }

@@ -15,6 +15,7 @@ import (
 
 	"github.com/simple-container-com/api/pkg/api"
 	"github.com/simple-container-com/api/pkg/api/logger"
+	pApi "github.com/simple-container-com/api/pkg/clouds/pulumi/api"
 	scPlugin "github.com/simple-container-com/api/pkg/plugin"
 	scpluginv1 "github.com/simple-container-com/api/pkg/plugin/proto/v1"
 )
@@ -49,7 +50,7 @@ func TestPreDestroySidecar_PacksStackOutputsClientDescriptorAndParams(t *testing
 
 	stub := &stubPreDestroyClient{}
 	sidecar := (&preEnginePluginBundle{}).makePreDestroySidecar(
-		scPlugin.NewClientWithStub(stub), "sc-plugin-mongodb",
+		scPlugin.NewClientWithStub(stub), "sc-plugin-mongodb", nil,
 	)
 
 	// A per-env client descriptor with `cloudExtras.mongoDbDestroyDatabase`
@@ -85,7 +86,7 @@ func TestPreDestroySidecar_PacksStackOutputsClientDescriptorAndParams(t *testing
 	// outputs from. Pass the zero value; Outputs() will error, the
 	// sidecar logs a warning, and stack_outputs lands empty. The other
 	// two fields still get packed, which is what this test is about.
-	sidecar(context.Background(), stack, params, auto.Stack{}, logger.New())
+	sidecar(context.Background(), stack, params, auto.Stack{}, pApi.PreDestroyContext{}, logger.New())
 
 	Expect(stub.gotReq).ToNot(BeNil())
 	Expect(stub.gotReq.GetHeader().GetStackName()).To(Equal("backend"))
@@ -115,7 +116,7 @@ func TestPreDestroySidecar_HandlesMissingEnvDescriptor(t *testing.T) {
 
 	stub := &stubPreDestroyClient{}
 	sidecar := (&preEnginePluginBundle{}).makePreDestroySidecar(
-		scPlugin.NewClientWithStub(stub), "sc-plugin-mongodb",
+		scPlugin.NewClientWithStub(stub), "sc-plugin-mongodb", nil,
 	)
 
 	stack := api.Stack{
@@ -130,7 +131,7 @@ func TestPreDestroySidecar_HandlesMissingEnvDescriptor(t *testing.T) {
 		StackParams: api.StackParams{Environment: "prod"},
 	}
 
-	sidecar(context.Background(), stack, params, auto.Stack{}, logger.New())
+	sidecar(context.Background(), stack, params, auto.Stack{}, pApi.PreDestroyContext{}, logger.New())
 
 	Expect(stub.gotReq).ToNot(BeNil())
 	Expect(stub.gotReq.GetClientDescriptorJson()).To(BeEmpty(), "missing env must land as empty bytes, not a panic")

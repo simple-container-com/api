@@ -244,14 +244,10 @@ func (p *pulumi) DestroyParentStack(ctx context.Context, cfg *api.ConfigFile, pa
 		p.logger.Info(ctx, "parent stack %q has no state — nothing to destroy", parentStack.Name)
 		return nil
 	}
-	return p.destroyStack(ctx, cfg, s, params, p.provisionProgram(parentStack, cfg), preview, func(stackSource auto.Stack) {
-		// Phase 1 — pre-destroy hooks also fire on parent-stack destroy so
-		// plugin-side cleanup runs symmetrically for infrastructure teardown,
-		// not only child-stack deploys.
-		for _, hook := range pApi.PreDestroyHookFuncs {
-			hook(ctx, parentStack, params, stackSource, p.logger)
-		}
-	})
+	// Phase 1: pre-destroy hooks also fire on parent-stack destroy so
+	// plugin-side cleanup runs symmetrically for infrastructure teardown,
+	// not only child-stack deploys.
+	return p.destroyStack(ctx, cfg, s, params, p.provisionProgram(parentStack, cfg), preview, p.parentPreDestroyHook(ctx, parentStack, params, preview))
 }
 
 func (p *pulumi) DestroyChildStack(ctx context.Context, cfg *api.ConfigFile, parentStack api.Stack, params api.DestroyParams, preview bool) error {
@@ -260,7 +256,7 @@ func (p *pulumi) DestroyChildStack(ctx context.Context, cfg *api.ConfigFile, par
 	}
 	defer p.closePreEnginePlugins()
 
-	_, err := p.selectStack(ctx, cfg, parentStack)
+	parentS, err := p.selectStack(ctx, cfg, parentStack)
 	if err != nil {
 		return errors.Wrapf(err, "failed to get parent stack %q", parentStack.Name)
 	}
@@ -278,11 +274,9 @@ func (p *pulumi) DestroyChildStack(ctx context.Context, cfg *api.ConfigFile, par
 		return nil
 	}
 	program := p.deployStackProgram(childStack, params.StackParams, parentStack.Name, s.Ref().FullyQualifiedName().String())
-	return p.destroyStack(ctx, cfg, s, params, program, preview, func(stackSource auto.Stack) {
-		for _, hook := range pApi.PreDestroyHookFuncs {
-			hook(ctx, childStack, params, stackSource, p.logger)
-		}
-	})
+	return p.destroyStack(ctx, cfg, s, params, program, preview, p.childPreDestroyHook(ctx, childStack, params, preview, func() (auto.OutputMap, error) {
+		return p.readStackOutputs(ctx, cfg, parentS)
+	}))
 }
 
 func (p *pulumi) PreviewStack(ctx context.Context, cfg *api.ConfigFile, parentStack api.Stack, params api.ProvisionParams) (*api.PreviewResult, error) {
