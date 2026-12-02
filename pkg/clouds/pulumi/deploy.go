@@ -136,12 +136,7 @@ func (p *pulumi) deployStackProgram(stack api.Stack, params api.StackParams, par
 			return errors.Wrapf(err, "failed to init registrar for stack %q in env %q", fullStackName, params.Environment)
 		}
 
-		uses := make(map[string]bool)
-		if a, resAware := clientStackDesc.Config.Config.(api.ResourceAware); resAware {
-			uses = lo.Associate(a.Uses(), func(resName string) (string, bool) {
-				return resName, true
-			})
-		}
+		uses := orderedUses(clientStackDesc.Config.Config)
 
 		var dependsOnResourcesList []api.StackConfigDependencyResource
 		if info, withDependsOnResources := clientStackDesc.Config.Config.(api.WithDependsOnResources); withDependsOnResources {
@@ -152,7 +147,7 @@ func (p *pulumi) deployStackProgram(stack api.Stack, params api.StackParams, par
 		collector := pApi.NewComputeContextCollector(ctx.Context(), p.logger, stack.Name, parentEnv)
 
 		// for resources that are listed in "uses" for stack
-		for resName := range uses {
+		for _, resName := range uses {
 			p.logger.Info(ctx.Context(), "stack uses resource %q from env %q", resName, parentEnv)
 			if err := p.processResourceDependency(ctx, stack, params, dependencyResourceParams{
 				resName: resName,
@@ -317,4 +312,15 @@ func (p *pulumi) processResourceDependency(ctx *sdk.Context, stack api.Stack, pa
 		}
 	}
 	return nil
+}
+
+// orderedUses returns `uses:` in declaration order, deduplicated. Component
+// resources read env emitted by siblings listed before them, so the walk
+// must be deterministic.
+func orderedUses(cfg any) []string {
+	a, ok := cfg.(api.ResourceAware)
+	if !ok {
+		return nil
+	}
+	return lo.Uniq(a.Uses())
 }
