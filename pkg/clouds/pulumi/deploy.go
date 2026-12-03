@@ -12,8 +12,9 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/pkg/errors"
-	sdk "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 	"github.com/samber/lo"
+
+	sdk "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 
 	"github.com/simple-container-com/api/pkg/api"
 	"github.com/simple-container-com/api/pkg/api/logger/color"
@@ -84,16 +85,7 @@ func (p *pulumi) deployStackProgram(stack api.Stack, params api.StackParams, par
 		}
 
 		stackClientDesc := stack.Client.Stacks[params.Environment]
-		parentEnv := params.Environment
-		// if parentEnv is specified, use it instead of stack's environment
-		if stackClientDesc.ParentEnv != "" {
-			parentEnv = stackClientDesc.ParentEnv
-		}
-
-		templateName := stack.Server.Resources.Resources[parentEnv].Template
-		if stackClientDesc.Template != "" {
-			templateName = stackClientDesc.Template
-		}
+		parentEnv, templateName := deployTemplateName(stack, params.Environment)
 		if templateName == "" {
 			return errors.Errorf("no template configured for stack %q in env %q", parentStack, params.Environment)
 		}
@@ -144,12 +136,7 @@ func (p *pulumi) deployStackProgram(stack api.Stack, params api.StackParams, par
 			return errors.Wrapf(err, "failed to init registrar for stack %q in env %q", fullStackName, params.Environment)
 		}
 
-		uses := make(map[string]bool)
-		if a, resAware := clientStackDesc.Config.Config.(api.ResourceAware); resAware {
-			uses = lo.Associate(a.Uses(), func(resName string) (string, bool) {
-				return resName, true
-			})
-		}
+		uses := orderedUses(clientStackDesc.Config.Config)
 
 		var dependsOnResourcesList []api.StackConfigDependencyResource
 		if info, withDependsOnResources := clientStackDesc.Config.Config.(api.WithDependsOnResources); withDependsOnResources {
@@ -160,7 +147,7 @@ func (p *pulumi) deployStackProgram(stack api.Stack, params api.StackParams, par
 		collector := pApi.NewComputeContextCollector(ctx.Context(), p.logger, stack.Name, parentEnv)
 
 		// for resources that are listed in "uses" for stack
-		for resName := range uses {
+		for _, resName := range uses {
 			p.logger.Info(ctx.Context(), "stack uses resource %q from env %q", resName, parentEnv)
 			if err := p.processResourceDependency(ctx, stack, params, dependencyResourceParams{
 				resName: resName,
@@ -241,6 +228,25 @@ func (p *pulumi) deployStackProgram(stack api.Stack, params api.StackParams, par
 	}
 }
 
+// deployTemplateName resolves which parent template a client deploy targets,
+// and the parent environment it is read from: the client.yaml `template:` when
+// set, else the parent's `resources.<parentEnv>.template`. `parentEnv:` in
+// client.yaml overrides the stack's own environment. The descriptor read under
+// this name is what ComputeProcess's template_type is taken from, so the
+// fallback applies there too.
+func deployTemplateName(stack api.Stack, env string) (parentEnv, templateName string) {
+	stackClientDesc := stack.Client.Stacks[env]
+	parentEnv = env
+	if stackClientDesc.ParentEnv != "" {
+		parentEnv = stackClientDesc.ParentEnv
+	}
+	templateName = stack.Server.Resources.Resources[parentEnv].Template
+	if stackClientDesc.Template != "" {
+		templateName = stackClientDesc.Template
+	}
+	return parentEnv, templateName
+}
+
 type dependencyResourceParams struct {
 	resName           string // name of the resource in parent stack
 	resEnv            string // this is where the resource should be declared in parent stack
@@ -306,4 +312,15 @@ func (p *pulumi) processResourceDependency(ctx *sdk.Context, stack api.Stack, pa
 		}
 	}
 	return nil
+}
+
+// orderedUses returns `uses:` in declaration order, deduplicated. Component
+// resources read env emitted by siblings listed before them, so the walk
+// must be deterministic.
+func orderedUses(cfg any) []string {
+	a, ok := cfg.(api.ResourceAware)
+	if !ok {
+		return nil
+	}
+	return lo.Uniq(a.Uses())
 }

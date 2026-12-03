@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/pkg/errors"
+	"github.com/samber/lo"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/auto"
 	sdk "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
@@ -775,15 +776,10 @@ func (b *preEnginePluginBundle) makeComputeProcessorSidecar(cli *scPlugin.Client
 		//
 		// Carried only when non-empty: every non-component ComputeProcess
 		// sees this unset and keeps working.
-		var componentRawJSON []byte
-		if cfg, errWrap := api.NewComponentConfig(input.Descriptor.Config.Config); errWrap == nil {
-			if raw := cfg.RawCopy(); len(raw) > 0 {
-				b, err := json.Marshal(raw)
-				if err != nil {
-					return nil, errors.Wrapf(err, "plugin %q ComputeProcess(%q): marshal ComponentRaw", pluginName, typeToken)
-				}
-				componentRawJSON = b
-			}
+		// Keys the plugin declared provision-only never reach its consumer hook.
+		consumerCfg, componentRawJSON, err := consumerViewConfig(*input.Descriptor)
+		if err != nil {
+			return nil, errors.Wrapf(err, "plugin %q ComputeProcess(%q): marshal ComponentRaw", pluginName, typeToken)
 		}
 
 		// compute_env_vars — mirror of the Provision-side packer at :174.
@@ -829,6 +825,16 @@ func (b *preEnginePluginBundle) makeComputeProcessorSidecar(cli *scPlugin.Client
 			}
 		}
 
+		// template_type — the consumer template's server.yaml type, from the
+		// descriptor core already resolved for this deploy (deploy.go reads
+		// the parent's template descriptor, falling back to the parent's
+		// per-env template when client.yaml names none). Only the type
+		// crosses: the descriptor's config can hold resolved credentials.
+		var templateType string
+		if params.StackDescriptor != nil {
+			templateType = params.StackDescriptor.Type
+		}
+
 		cpVersion, cpCommit, cpRepository := deployIdentity(input)
 		resp, err := cli.ComputeProcess(ctx.Context(), &scpluginv1.ComputeProcessRequest{
 			Header: &scpluginv1.RequestHeader{
@@ -842,12 +848,13 @@ func (b *preEnginePluginBundle) makeComputeProcessorSidecar(cli *scPlugin.Client
 			},
 			ResourceType:          typeToken,
 			ResourceName:          input.Descriptor.Name,
-			Inputs:                serializeConfigToInputs(input.Descriptor.Config.Config),
+			Inputs:                serializeConfigToInputs(consumerCfg),
 			ParentInfoJson:        parentInfoJSON,
 			DependencyOutputsJson: depOutsJSON,
 			ComponentRaw:          componentRawJSON,
 			ComputeEnvVars:        computeContextToProto(collector),
 			ClientDescriptorJson:  clientDescriptorJSON,
+			TemplateType:          templateType,
 		})
 		if err != nil {
 			return nil, errors.Wrapf(err, "plugin %q ComputeProcess(%q)", pluginName, typeToken)
@@ -908,8 +915,67 @@ func (b *preEnginePluginBundle) makeVmHostsSidecar(cli *scPlugin.Client, pluginN
 
 // --- pre-destroy hook sidecar ---
 
-func (b *preEnginePluginBundle) makePreDestroySidecar(cli *scPlugin.Client, pluginName string) pApi.PreDestroyHookFunc {
-	return func(ctx context.Context, stack api.Stack, params api.DestroyParams, stackSource auto.Stack, log logger.Logger) {
+// consumerViewConfig is a used resource's config as its consumer hook sees
+// it: provision-only fields stripped, plus the component's raw map. Shared by
+// ComputeProcess and PreDestroy so both carry the same view.
+func consumerViewConfig(desc api.ResourceDescriptor) (any, []byte, error) {
+	consumerCfg := api.ConsumerView(desc).Config.Config
+	cfg, errWrap := api.NewComponentConfig(consumerCfg)
+	if errWrap != nil {
+		return consumerCfg, nil, nil
+	}
+	raw := cfg.RawCopy()
+	if len(raw) == 0 {
+		return consumerCfg, nil, nil
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	return consumerCfg, b, nil
+}
+
+// preDestroyUsedResources packs the used resources whose type the plugin owns.
+func preDestroyUsedResources(used []pApi.PreDestroyUsedResource, ownedTypes []string) ([]*scpluginv1.PreDestroyUsedResource, error) {
+	var out []*scpluginv1.PreDestroyUsedResource
+	for _, u := range used {
+		if !lo.Contains(ownedTypes, u.Descriptor.Type) {
+			continue
+		}
+		consumerCfg, componentRawJSON, err := consumerViewConfig(u.Descriptor)
+		if err != nil {
+			return nil, errors.Wrapf(err, "marshal ComponentRaw of %q", u.Descriptor.Name)
+		}
+		var parentInfoJSON []byte
+		if u.ParentStack != nil {
+			if parentInfoJSON, err = json.Marshal(u.ParentStack); err != nil {
+				return nil, errors.Wrapf(err, "marshal ParentStack of %q", u.Descriptor.Name)
+			}
+		}
+		parentOutputs := map[string][]byte{}
+		for k, v := range u.ParentOutputs {
+			b, err := json.Marshal(v)
+			if err != nil {
+				return nil, errors.Wrapf(err, "marshal parent output %q", k)
+			}
+			parentOutputs[k] = b
+		}
+		out = append(out, &scpluginv1.PreDestroyUsedResource{
+			ResourceName:   u.Descriptor.Name,
+			ResourceType:   u.Descriptor.Type,
+			Inputs:         serializeConfigToInputs(consumerCfg),
+			ComponentRaw:   componentRawJSON,
+			ParentInfoJson: parentInfoJSON,
+			ParentOutputs:  parentOutputs,
+		})
+	}
+	return out, nil
+}
+
+// makePreDestroySidecar's ownedTypes are the plugin's resource and compute
+// processor types: only used resources of those types reach it.
+func (b *preEnginePluginBundle) makePreDestroySidecar(cli *scPlugin.Client, pluginName string, ownedTypes []string) pApi.PreDestroyHookFunc {
+	return func(ctx context.Context, stack api.Stack, params api.DestroyParams, stackSource auto.Stack, pdc pApi.PreDestroyContext, log logger.Logger) {
 		// Pack stack outputs as a map<string, bytes>. mongodb's
 		// DropDatabaseHook (and its successors) reads these filtered by
 		// key suffix. auto.OutputValue is JSON-friendly (`{"value": ...,
@@ -963,11 +1029,17 @@ func (b *preEnginePluginBundle) makePreDestroySidecar(cli *scPlugin.Client, plug
 			log.Warn(ctx, "plugin %q PreDestroy: marshal destroy params: %v", pluginName, err)
 		}
 
+		usedResources, err := preDestroyUsedResources(pdc.UsedResources, ownedTypes)
+		if err != nil {
+			log.Warn(ctx, "plugin %q PreDestroy: %v", pluginName, err)
+		}
+
 		if _, err := cli.PreDestroy(ctx, &scpluginv1.PreDestroyRequest{
-			Header:               &scpluginv1.RequestHeader{StackName: stack.Name, Environment: params.Environment},
+			Header:               &scpluginv1.RequestHeader{StackName: stack.Name, Environment: params.Environment, DryRun: pdc.DryRun},
 			StackOutputs:         outputs,
 			ClientDescriptorJson: clientDescriptorJSON,
 			DestroyParamsJson:    destroyParamsJSON,
+			UsedResources:        usedResources,
 		}); err != nil {
 			log.Warn(ctx, "plugin %q PreDestroy: %v", pluginName, err)
 		}

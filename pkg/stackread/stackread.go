@@ -218,4 +218,7 @@ func registerSchemaTypes(pluginName string, schema *scpluginv1.SchemaResponse) {
 	for _, t := range schema.GetAuthTypes() {
 		api.RegisterPluginOwnedType(t, api.PluginOwnedKindAuth, pluginName)
 	}
+	for t, fields := range schema.GetComponentProvisionOnlyFields() {
+		api.RegisterComponentProvisionOnlyFields(t, fields.GetValues())
+	}
 }
