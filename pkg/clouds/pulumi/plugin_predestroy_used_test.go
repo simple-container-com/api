@@ -130,7 +130,7 @@ func TestChildPreDestroyContext_ResolvesPluginUsesFromParentEnv(t *testing.T) {
 	reads := 0
 	pdc := pdPulumi().childPreDestroyContext(context.Background(), pdConsumerStack(),
 		api.DestroyParams{StackParams: api.StackParams{StackName: "app", Environment: "staging"}}, false,
-		func() (auto.OutputMap, error) {
+		func(string) (auto.OutputMap, error) {
 			reads++
 			return auto.OutputMap{
 				"my-comp-service-url":             {Value: "https://comp.example"},
@@ -161,7 +161,7 @@ func TestChildPreDestroyContext_NoPluginUsesReadsNoParentOutputs(t *testing.T) {
 	reads := 0
 	pdc := pdPulumi().childPreDestroyContext(context.Background(), pdConsumerStack(),
 		api.DestroyParams{StackParams: api.StackParams{Environment: "staging"}}, false,
-		func() (auto.OutputMap, error) { reads++; return nil, nil })
+		func(string) (auto.OutputMap, error) { reads++; return nil, nil })
 	Expect(pdc.UsedResources).To(BeEmpty())
 	Expect(reads).To(BeZero())
 }
@@ -181,7 +181,7 @@ func TestPreDestroyHooks_ParentDestroySendsNoUsedResources(t *testing.T) {
 	p := pdPulumi()
 	stack := pdConsumerStack()
 	params := api.DestroyParams{StackParams: api.StackParams{Environment: "staging"}}
-	outputs := func() (auto.OutputMap, error) { return auto.OutputMap{}, nil }
+	outputs := func(string) (auto.OutputMap, error) { return auto.OutputMap{}, nil }
 
 	p.childPreDestroyHook(context.Background(), stack, params, false, outputs)(auto.Stack{})
 	p.parentPreDestroyHook(context.Background(), stack, params, false)(auto.Stack{})

@@ -6,13 +6,15 @@ package pulumi
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
-	"github.com/pulumi/pulumi/pkg/v3/backend"
+	bSecrets "github.com/pulumi/pulumi/pkg/v3/backend/secrets"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 
 	"github.com/simple-container-com/api/pkg/api"
 	pApi "github.com/simple-container-com/api/pkg/clouds/pulumi/api"
@@ -43,7 +45,7 @@ func (p *pulumi) parentPreDestroyHook(ctx context.Context, parentStack api.Stack
 	}
 }
 
-func (p *pulumi) childPreDestroyHook(ctx context.Context, childStack api.Stack, params api.DestroyParams, preview bool, readParentOutputs func() (auto.OutputMap, error)) func(auto.Stack) {
+func (p *pulumi) childPreDestroyHook(ctx context.Context, childStack api.Stack, params api.DestroyParams, preview bool, readParentOutputs func(fullRef string) (auto.OutputMap, error)) func(auto.Stack) {
 	return func(stackSource auto.Stack) {
 		pdc := p.childPreDestroyContext(ctx, childStack, params, preview, readParentOutputs)
 		runPreDestroyHookFuncs(ctx, childStack, params, stackSource, pdc, p)
@@ -54,7 +56,7 @@ func (p *pulumi) childPreDestroyHook(ctx context.Context, childStack api.Stack, 
 // the way deployStackProgram does: names from the client descriptor, the
 // resource from the parent's server.yaml in the parent env. The parent
 // outputs are read only when there is something to send.
-func (p *pulumi) childPreDestroyContext(ctx context.Context, stack api.Stack, params api.DestroyParams, preview bool, readParentOutputs func() (auto.OutputMap, error)) pApi.PreDestroyContext {
+func (p *pulumi) childPreDestroyContext(ctx context.Context, stack api.Stack, params api.DestroyParams, preview bool, readParentOutputs func(fullRef string) (auto.OutputMap, error)) pApi.PreDestroyContext {
 	pdc := pApi.PreDestroyContext{DryRun: preview}
 	clientDesc, ok := stack.Client.Stacks[params.Environment]
 	if !ok {
@@ -79,8 +81,8 @@ func (p *pulumi) childPreDestroyContext(ctx context.Context, stack api.Stack, pa
 	var outs auto.OutputMap
 	if readParentOutputs != nil {
 		var err error
-		if outs, err = readParentOutputs(); err != nil {
-			p.logger.Warn(ctx, "pre-destroy: read outputs of parent stack %q: %v", clientDesc.ParentStack, err)
+		if outs, err = readParentOutputs(parent.FullReference); err != nil {
+			p.logger.Warn(ctx, "pre-destroy: read outputs of parent stack %q: %v", parent.FullReference, err)
 		}
 	}
 	for i := range pdc.UsedResources {
@@ -141,15 +143,46 @@ func clientUses(cfg any) []string {
 	return lo.Uniq(v.Uses)
 }
 
-// readStackOutputs reads a stack's outputs, secrets included, the way
-// OutputsStack does.
-func (p *pulumi) readStackOutputs(ctx context.Context, cfg *api.ConfigFile, s backend.Stack) (auto.OutputMap, error) {
-	if s == nil {
-		return nil, errors.New("stack has no state")
+// readStackOutputs reads a stack's outputs, secrets included, the way a
+// StackReference does: through the logged-in backend by fully-qualified
+// reference, so a parent in another project resolves.
+func (p *pulumi) readStackOutputs(ctx context.Context, fullRef string) (auto.OutputMap, error) {
+	if p.backend == nil {
+		return nil, errors.New("not logged in to a backend")
 	}
-	stackSource, err := p.prepareStackForOperations(ctx, s.Ref(), cfg, nil)
+	ref, err := p.backend.ParseStackReference(fullRef)
 	if err != nil {
 		return nil, err
 	}
-	return stackSource.Outputs(ctx)
+	s, err := p.backend.GetStack(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	if s == nil {
+		return nil, errors.Errorf("stack %q has no state", fullRef)
+	}
+	if p.secretsProviderPassphrase != "" {
+		if err := os.Setenv(pApi.ConfigPassphraseEnvVar, p.secretsProviderPassphrase); err != nil {
+			return nil, err
+		}
+	}
+	props, err := s.SnapshotStackOutputs(ctx, bSecrets.DefaultProvider)
+	if err != nil {
+		return nil, err
+	}
+	out := auto.OutputMap{}
+	for k, v := range props.All {
+		pv := resource.ToResourcePropertyValue(v)
+		out[k] = auto.OutputValue{Value: plainOutput(pv), Secret: pv.ContainsSecrets()}
+	}
+	return out, nil
+}
+
+func plainOutput(v resource.PropertyValue) any {
+	return v.MapRepl(nil, func(v resource.PropertyValue) (any, bool) {
+		if v.IsSecret() {
+			return plainOutput(v.SecretValue().Element), true
+		}
+		return nil, false
+	})
 }

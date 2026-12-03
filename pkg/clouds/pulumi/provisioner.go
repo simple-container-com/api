@@ -256,7 +256,7 @@ func (p *pulumi) DestroyChildStack(ctx context.Context, cfg *api.ConfigFile, par
 	}
 	defer p.closePreEnginePlugins()
 
-	parentS, err := p.selectStack(ctx, cfg, parentStack)
+	_, err := p.selectStack(ctx, cfg, parentStack)
 	if err != nil {
 		return errors.Wrapf(err, "failed to get parent stack %q", parentStack.Name)
 	}
@@ -274,8 +274,8 @@ func (p *pulumi) DestroyChildStack(ctx context.Context, cfg *api.ConfigFile, par
 		return nil
 	}
 	program := p.deployStackProgram(childStack, params.StackParams, parentStack.Name, s.Ref().FullyQualifiedName().String())
-	return p.destroyStack(ctx, cfg, s, params, program, preview, p.childPreDestroyHook(ctx, childStack, params, preview, func() (auto.OutputMap, error) {
-		return p.readStackOutputs(ctx, cfg, parentS)
+	return p.destroyStack(ctx, cfg, s, params, program, preview, p.childPreDestroyHook(ctx, childStack, params, preview, func(fullRef string) (auto.OutputMap, error) {
+		return p.readStackOutputs(ctx, fullRef)
 	}))
 }
 
