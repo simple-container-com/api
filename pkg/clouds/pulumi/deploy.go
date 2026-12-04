@@ -75,7 +75,9 @@ func (p *pulumi) deployStack(ctx context.Context, cfg *api.ConfigFile, stack api
 	if err != nil {
 		return annotateNullSecretCheckpointError(err)
 	}
-	p.logger.Info(ctx, "%s", color.GreenFmt("Update summary: \n%s", p.toUpdateResult(stackSource.Name(), upRes)))
+	updateResult := p.toUpdateResult(stackSource.Name(), upRes)
+	p.logger.Info(ctx, "%s", color.GreenFmt("Update summary: %s", updateResult.Brief()))
+	p.logger.Debug(ctx, "Update output: \n%s", updateResult.Summary)
 	p.releaseDroppedComponents(ctx, stack, params.StackParams, stackSource, droppedComponentUses(prevOutputs, upRes.Outputs), func(fullRef string) (auto.OutputMap, error) {
 		return p.readStackOutputs(ctx, fullRef)
 	})

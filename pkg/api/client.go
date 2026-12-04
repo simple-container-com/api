@@ -443,6 +443,16 @@ func (r *UpdateResult) String() string {
 	return string(res)
 }
 
+// Brief omits Summary: it is the whole engine stdout, already streamed live,
+// and a multi-megabyte log line makes CI runners drop the rest of the step's log.
+func (r *UpdateResult) Brief() string {
+	res, _ := json.Marshal(struct {
+		StackName  string         `json:"stackName"`
+		Operations map[string]int `json:"operations"`
+	}{r.StackName, r.Operations})
+	return string(res)
+}
+
 func (r *PreviewResult) String() string {
 	res, _ := json.Marshal(r)
 	return string(res)

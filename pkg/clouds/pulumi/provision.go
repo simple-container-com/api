@@ -70,7 +70,9 @@ func (p *pulumi) provisionStack(ctx context.Context, cfg *api.ConfigFile, stack 
 	if err != nil {
 		return annotateNullSecretCheckpointError(err)
 	}
-	p.logger.Info(ctx, "%s", color.GreenFmt("Update summary: \n%s", p.toUpdateResult(stackSource.Name(), updateRes)))
+	updateResult := p.toUpdateResult(stackSource.Name(), updateRes)
+	p.logger.Info(ctx, "%s", color.GreenFmt("Update summary: %s", updateResult.Brief()))
+	p.logger.Debug(ctx, "Update output: \n%s", updateResult.Summary)
 	return nil
 }
 
