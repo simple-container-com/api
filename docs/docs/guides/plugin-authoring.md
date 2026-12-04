@@ -400,6 +400,29 @@ func (p *myPlugin) PreDestroy(ctx context.Context, req *scpluginv1.PreDestroyReq
 
 **Reference**: [`sc-plugin-echo/plugin/internal/pre_destroy.go`](https://github.com/simple-container-com/sc-plugin-echo/blob/main/plugin/internal/pre_destroy.go).
 
+#### When SC core calls PreDestroy
+
+| Event | Which plugins | `used_resources` |
+|---|---|---|
+| A stack is destroyed | every loaded plugin | the child's `uses:` entries of types the plugin owns |
+| A deploy drops an SC Component from `uses:` | only the plugin that owns the dropped Component's type | the dropped Components |
+
+For a Component, a stack that stops using it is gone, so deregistration
+is the same either way. Only Component types are released on deploy: a
+database or bucket dropped from `uses:` never reaches PreDestroy, because
+their hooks do real cleanup. A deploy records the stack's Components in
+the `sc-used-components` stack output, and compares the previous value
+after a successful update; a stack deployed before that output existed
+drops nothing on its first deploy.
+
+PreDestroy runs before Pulumi deletes anything. If the destroy then fails,
+the stack stays deregistered while some of its resources remain; the
+next deploy registers it again. Deregistering first avoids alerts from
+a planned teardown.
+
+A plugin that does not implement PreDestroy is normal: SC core logs it at
+debug level.
+
 ### 3.3 Composite plugins — PeerInvoke (D8)
 
 A composite plugin needs cloud resources another plugin owns —

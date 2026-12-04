@@ -6,9 +6,12 @@ package pulumi
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	. "github.com/onsi/gomega"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto"
@@ -137,4 +140,47 @@ func TestPreDestroySidecar_HandlesMissingEnvDescriptor(t *testing.T) {
 	Expect(stub.gotReq.GetClientDescriptorJson()).To(BeEmpty(), "missing env must land as empty bytes, not a panic")
 	// DestroyParams still packs even when the env lookup missed.
 	Expect(stub.gotReq.GetDestroyParamsJson()).ToNot(BeEmpty())
+}
+
+type erroringPreDestroyClient struct {
+	scpluginv1.SCCloudPluginClient
+	err error
+}
+
+func (s *erroringPreDestroyClient) PreDestroy(
+	_ context.Context, _ *scpluginv1.PreDestroyRequest, _ ...grpc.CallOption,
+) (*scpluginv1.PreDestroyResponse, error) {
+	return nil, s.err
+}
+
+// A plugin without a PreDestroy hook is normal and logs at debug; any other
+// PreDestroy error still warns.
+func TestPreDestroySidecar_UnimplementedIsDebugOtherErrorsWarn(t *testing.T) {
+	RegisterTestingT(t)
+
+	run := func(err error) []logLine {
+		log := &recordingLogger{}
+		sidecar := (&preEnginePluginBundle{}).makePreDestroySidecar(
+			scPlugin.NewClientWithStub(&erroringPreDestroyClient{err: err}), "sc-plugin-cloudflare", nil,
+		)
+		sidecar(context.Background(), api.Stack{Name: "app"}, api.DestroyParams{}, auto.Stack{}, pApi.PreDestroyContext{}, log)
+		return log.lines
+	}
+	find := func(lines []logLine, substr string) []string {
+		var out []string
+		for _, l := range lines {
+			if strings.Contains(l.text, substr) {
+				out = append(out, l.level)
+			}
+		}
+		return out
+	}
+
+	unimpl := run(status.Error(codes.Unimplemented, "method PreDestroy not implemented"))
+	Expect(find(unimpl, "has no PreDestroy hook")).To(Equal([]string{"DEBUG"}))
+	Expect(find(unimpl, "not implemented")).To(BeEmpty())
+
+	crashed := run(status.Error(codes.Unavailable, "plugin crashed"))
+	Expect(find(crashed, "plugin crashed")).To(Equal([]string{"WARN"}))
+	Expect(find(crashed, "has no PreDestroy hook")).To(BeEmpty())
 }

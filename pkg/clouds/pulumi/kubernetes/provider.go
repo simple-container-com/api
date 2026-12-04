@@ -24,10 +24,7 @@ func Provider(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, params
 		return nil, errors.Wrapf(err, "invalid kubeconfig for %q", input.Descriptor.Name)
 	}
 
-	provider, err := kubernetes.NewProvider(ctx, input.ToResName(input.Descriptor.Name), &kubernetes.ProviderArgs{
-		Kubeconfig:            kubeconfig,
-		EnableServerSideApply: sdk.BoolPtr(true), // Required for DeploymentPatch resources
-	})
+	provider, err := kubernetes.NewProvider(ctx, input.ToResName(input.Descriptor.Name), stackProviderArgs(kubeconfig))
 
 	return &api.ResourceOutput{
 		Ref: provider,
@@ -65,4 +62,17 @@ func providerKubeconfig(pcfg api.AuthConfig, params pApi.ProvisionParams) (sdk.S
 	// cluster-admin credential into the provider's properties in the Pulumi
 	// checkpoint in cleartext — see SecretKubeconfigOutput.
 	return SecretKubeconfigOutput(value), nil
+}
+
+// stackProviderArgs: server-side apply is required for DeploymentPatch.
+// UpsertExistingObjects makes a create of an existing object a server-side
+// apply PATCH: the stack's Namespace is RetainOnDelete, so after a destroy it
+// is gone from state but not from the cluster, and a deployer that may patch
+// but not create namespaces can adopt it on the next deploy.
+func stackProviderArgs(kubeconfig sdk.StringInput) *kubernetes.ProviderArgs {
+	return &kubernetes.ProviderArgs{
+		Kubeconfig:            kubeconfig,
+		EnableServerSideApply: sdk.BoolPtr(true),
+		UpsertExistingObjects: sdk.BoolPtr(true),
+	}
 }
