@@ -14,6 +14,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/auto"
 	sdk "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 
 	"github.com/simple-container-com/api/pkg/api"
@@ -64,11 +65,20 @@ func (p *pulumi) deployStack(ctx context.Context, cfg *api.ConfigFile, stack api
 		defer cancel()
 	}
 
+	// Read before Up: the outputs of the previous deploy say which
+	// components the stack used until now.
+	prevOutputs, err := stackSource.Outputs(ctx)
+	if err != nil {
+		p.logger.Debug(ctx, "read outputs of %q before update: %v", stackSource.Name(), err)
+	}
 	upRes, err := stackSource.Up(ctx, p.upOptions(ctx, ActionContextDeploy, params.SkipRefresh, params.DetailedDiff)...)
 	if err != nil {
 		return annotateNullSecretCheckpointError(err)
 	}
 	p.logger.Info(ctx, "%s", color.GreenFmt("Update summary: \n%s", p.toUpdateResult(stackSource.Name(), upRes)))
+	p.releaseDroppedComponents(ctx, stack, params.StackParams, stackSource, droppedComponentUses(prevOutputs, upRes.Outputs), func(fullRef string) (auto.OutputMap, error) {
+		return p.readStackOutputs(ctx, fullRef)
+	})
 	return nil
 }
 
@@ -137,6 +147,7 @@ func (p *pulumi) deployStackProgram(stack api.Stack, params api.StackParams, par
 		}
 
 		uses := orderedUses(clientStackDesc.Config.Config)
+		ctx.Export(usedComponentsOutput, sdk.ToStringArray(componentUses(stack, parentEnv, uses)))
 
 		var dependsOnResourcesList []api.StackConfigDependencyResource
 		if info, withDependsOnResources := clientStackDesc.Config.Config.(api.WithDependsOnResources); withDependsOnResources {

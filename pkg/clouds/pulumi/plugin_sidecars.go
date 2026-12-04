@@ -1041,6 +1041,10 @@ func (b *preEnginePluginBundle) makePreDestroySidecar(cli *scPlugin.Client, plug
 			DestroyParamsJson:    destroyParamsJSON,
 			UsedResources:        usedResources,
 		}); err != nil {
+			if status.Code(err) == codes.Unimplemented {
+				log.Debug(ctx, "plugin %q has no PreDestroy hook", pluginName)
+				return
+			}
 			log.Warn(ctx, "plugin %q PreDestroy: %v", pluginName, err)
 		}
 	}

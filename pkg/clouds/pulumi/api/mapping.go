@@ -477,6 +477,20 @@ func RegisterPreDestroyHook(fnc PreDestroyHookFunc) {
 	PreDestroyHookFuncs = append(PreDestroyHookFuncs, fnc)
 }
 
+// ComponentReleaseHook is a plugin's PreDestroy hook with the types the
+// plugin owns. A deploy that drops a plugin-owned `uses:` entry calls only
+// the owners of the dropped types, so no other plugin sees a destroy.
+type ComponentReleaseHook struct {
+	OwnedTypes []string
+	Fn         PreDestroyHookFunc
+}
+
+var ComponentReleaseHooks []ComponentReleaseHook
+
+func RegisterComponentReleaseHook(ownedTypes []string, fnc PreDestroyHookFunc) {
+	ComponentReleaseHooks = append(ComponentReleaseHooks, ComponentReleaseHook{OwnedTypes: ownedTypes, Fn: fnc})
+}
+
 // ComponentTemplateMergeFunc — see pulumi/plugin_sidecars.go for the full
 // doc. Lives here rather than in the pulumi package so per-template
 // drivers (pulumi/vm, pulumi/aws, …) can register without creating an

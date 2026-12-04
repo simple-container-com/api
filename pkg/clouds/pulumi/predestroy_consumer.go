@@ -57,13 +57,23 @@ func (p *pulumi) childPreDestroyHook(ctx context.Context, childStack api.Stack, 
 // resource from the parent's server.yaml in the parent env. The parent
 // outputs are read only when there is something to send.
 func (p *pulumi) childPreDestroyContext(ctx context.Context, stack api.Stack, params api.DestroyParams, preview bool, readParentOutputs func(fullRef string) (auto.OutputMap, error)) pApi.PreDestroyContext {
-	pdc := pApi.PreDestroyContext{DryRun: preview}
 	clientDesc, ok := stack.Client.Stacks[params.Environment]
+	if !ok {
+		return pApi.PreDestroyContext{DryRun: preview}
+	}
+	return p.usedResourcesContext(ctx, stack, params.Environment, clientUses(clientDesc.Config.Config), preview, readParentOutputs)
+}
+
+// usedResourcesContext builds the PreDestroy context for the named `uses:`
+// entries of stack in env; names that are not plugin-owned are skipped.
+func (p *pulumi) usedResourcesContext(ctx context.Context, stack api.Stack, env string, names []string, preview bool, readParentOutputs func(fullRef string) (auto.OutputMap, error)) pApi.PreDestroyContext {
+	pdc := pApi.PreDestroyContext{DryRun: preview}
+	clientDesc, ok := stack.Client.Stacks[env]
 	if !ok {
 		return pdc
 	}
-	parentEnv, _ := deployTemplateName(stack, params.Environment)
-	for _, name := range clientUses(clientDesc.Config.Config) {
+	parentEnv, _ := deployTemplateName(stack, env)
+	for _, name := range names {
 		res, ok := stack.Server.Resources.Resources[parentEnv].Resources[name]
 		if !ok || !pApi.IsPluginType(res.Type) {
 			continue
@@ -77,7 +87,7 @@ func (p *pulumi) childPreDestroyContext(ctx context.Context, stack api.Stack, pa
 		return pdc
 	}
 
-	parent := p.preDestroyParentInfo(clientDesc.ParentStack, parentEnv, params.Environment)
+	parent := p.preDestroyParentInfo(clientDesc.ParentStack, parentEnv, env)
 	var outs auto.OutputMap
 	if readParentOutputs != nil {
 		var err error
@@ -86,7 +96,7 @@ func (p *pulumi) childPreDestroyContext(ctx context.Context, stack api.Stack, pa
 		}
 	}
 	for i := range pdc.UsedResources {
-		prefixes := componentOutputPrefixes(parent.StackName, pdc.UsedResources[i].Descriptor.Name, parentEnv, params.Environment)
+		prefixes := componentOutputPrefixes(parent.StackName, pdc.UsedResources[i].Descriptor.Name, parentEnv, env)
 		pdc.UsedResources[i].ParentStack = parent
 		pdc.UsedResources[i].ParentOutputs = lo.PickBy(outs, func(k string, _ auto.OutputValue) bool {
 			return lo.SomeBy(prefixes, func(p string) bool { return strings.HasPrefix(k, p) })
