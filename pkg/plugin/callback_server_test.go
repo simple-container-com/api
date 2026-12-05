@@ -7,6 +7,8 @@ import (
 	"context"
 	"testing"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
 	. "github.com/onsi/gomega"
@@ -46,7 +48,7 @@ func TestCallbackServer_PeerInvoke_RoutesToDispatcher(t *testing.T) {
 	Expect(err).ToNot(HaveOccurred())
 
 	disp := &stubPeerDispatcher{resp: cannedBytes}
-	srv := NewCallbackServer(disp)
+	srv := NewCallbackServer(disp, nil)
 
 	// Compose the sub-request the composite plugin would have sent.
 	subReq := &scpluginv1.ProvisionRequest{
@@ -84,7 +86,7 @@ func TestCallbackServer_PeerInvoke_RoutesToDispatcher(t *testing.T) {
 func TestCallbackServer_PeerInvoke_UnwiredReturnsClearError(t *testing.T) {
 	RegisterTestingT(t)
 
-	srv := NewCallbackServer(nil)
+	srv := NewCallbackServer(nil, nil)
 	resp, err := srv.PeerInvoke(context.Background(), &scpluginv1.PeerInvokeRequest{
 		PluginName: "sc-plugin-aws",
 		RpcName:    "Provision",
@@ -99,7 +101,7 @@ func TestCallbackServer_PeerInvoke_UnwiredReturnsClearError(t *testing.T) {
 func TestCallbackServer_PeerInvoke_ValidatesRequiredFields(t *testing.T) {
 	RegisterTestingT(t)
 
-	srv := NewCallbackServer(&stubPeerDispatcher{})
+	srv := NewCallbackServer(&stubPeerDispatcher{}, nil)
 
 	for _, tc := range []struct {
 		name string
@@ -117,20 +119,17 @@ func TestCallbackServer_PeerInvoke_ValidatesRequiredFields(t *testing.T) {
 	}
 }
 
-// TestCallbackServer_ResolveSecret_UnimplementedUntilVault — the two
-// Vault-pattern RPCs stay returning gRPC errors (Unimplemented-shaped)
-// until the Addendum R follow-up wires them. A plugin that calls them
-// gets a clear "not wired" message instead of a hang.
-func TestCallbackServer_ResolveSecret_UnimplementedUntilVault(t *testing.T) {
+// TestCallbackServer_ResolveSecret_UnimplementedWithoutResolver: a server
+// built without a resolver, and ResolveCredential always, answer
+// Unimplemented.
+func TestCallbackServer_ResolveSecret_UnimplementedWithoutResolver(t *testing.T) {
 	RegisterTestingT(t)
 
-	srv := NewCallbackServer(&stubPeerDispatcher{})
+	srv := NewCallbackServer(&stubPeerDispatcher{}, nil)
 
 	_, err := srv.ResolveSecret(context.Background(), &scpluginv1.ResolveSecretRequest{})
-	Expect(err).To(HaveOccurred())
-	Expect(err.Error()).To(ContainSubstring("ResolveSecret is not wired"))
+	Expect(status.Code(err)).To(Equal(codes.Unimplemented))
 
 	_, err = srv.ResolveCredential(context.Background(), &scpluginv1.ResolveCredentialRequest{})
-	Expect(err).To(HaveOccurred())
-	Expect(err.Error()).To(ContainSubstring("ResolveCredential is not wired"))
+	Expect(status.Code(err)).To(Equal(codes.Unimplemented))
 }

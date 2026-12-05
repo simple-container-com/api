@@ -42,6 +42,10 @@ type ClientConfig struct {
 	// SCCloudPlugin RPC. Nil means PeerInvoke answers Unimplemented —
 	// safe for every non-composite plugin and for test harnesses.
 	Peer PeerDispatcher
+
+	// Secret serves this plugin's ResolveSecret calls. It must be bound to
+	// this plugin (SecretGrants.ResolverFor). Nil → Unimplemented.
+	Secret SecretResolver
 }
 
 // Client is a connected handle to a running cloud plugin. The caller SHOULD
@@ -81,7 +85,7 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 
 	gp := hplugin.NewClient(&hplugin.ClientConfig{
 		HandshakeConfig:  Handshake,
-		Plugins:          pluginSet(nil, cfg.Peer), // host side: Impl is nil, Peer is the composite-plugin dispatcher
+		Plugins:          hostPluginSet(cfg.Peer, cfg.Secret),
 		Cmd:              exec.Command(cfg.Path),
 		AllowedProtocols: []hplugin.Protocol{hplugin.ProtocolGRPC},
 		Managed:          managed,
@@ -113,7 +117,7 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 	// ResolveCredential). The broker-stream path (sccore_broker_stream)
 	// races the plugin's first Dial even with a sync Accept — this TCP
 	// endpoint is deterministic. One listener per plugin.
-	sccoreAddr, sccoreStop, err := startSCCoreListener(cfg.Peer)
+	sccoreAddr, sccoreStop, err := startSCCoreListener(NewCallbackServer(cfg.Peer, cfg.Secret))
 	if err != nil {
 		gp.Kill()
 		return nil, errors.Wrap(err, "start SCCore TCP endpoint for plugin")
@@ -131,7 +135,7 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 // startSCCoreListener binds a loopback TCP port and serves the SCCore
 // gRPC service on it. The returned address is passed to the plugin
 // via RequestHeader.sccore_address.
-func startSCCoreListener(peer PeerDispatcher) (string, func(), error) {
+func startSCCoreListener(cb *CallbackServer) (string, func(), error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return "", nil, err
@@ -139,7 +143,7 @@ func startSCCoreListener(peer PeerDispatcher) (string, func(), error) {
 	// Plaintext on 127.0.0.1 only (ephemeral port, never exposed off-host):
 	// the plugin subprocess dials this address on the same machine.
 	s := grpc.NewServer()
-	scpluginv1.RegisterSCCoreServer(s, NewCallbackServer(peer))
+	scpluginv1.RegisterSCCoreServer(s, cb)
 	go func() { _ = s.Serve(ln) }()
 	return ln.Addr().String(), func() {
 		s.GracefulStop()

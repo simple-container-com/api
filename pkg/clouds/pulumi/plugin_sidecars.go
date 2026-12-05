@@ -361,6 +361,7 @@ func (b *preEnginePluginBundle) makeResourceSidecar(cli *scPlugin.Client, plugin
 		// of going through a StackReference — which, into the stack being
 		// provisioned right now, would be a cycle rather than a slow path.
 		pluginOuts := harvestPluginOutputs(resp.GetOutputs())
+		warnSecretComponentOutputs(ctx.Context(), b.log, pluginName, input.Descriptor, pluginOuts)
 		for k, v := range pluginOuts {
 			// Preserve the Secret flag the plugin set on this InputValue.
 			// Without wrapping with sdk.ToSecret, a plaintext access key

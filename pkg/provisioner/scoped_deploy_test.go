@@ -22,6 +22,8 @@ import (
 	"github.com/simple-container-com/api/pkg/api/secrets/ciphers"
 	"github.com/simple-container-com/api/pkg/api/secrets/scoped"
 	pulumi_mocks "github.com/simple-container-com/api/pkg/clouds/pulumi/mocks"
+	scPlugin "github.com/simple-container-com/api/pkg/plugin"
+	scpluginv1 "github.com/simple-container-com/api/pkg/plugin/proto/v1"
 	"github.com/simple-container-com/api/pkg/provisioner/placeholders"
 )
 
@@ -215,6 +217,35 @@ func Test_Deploy_ScopedOnly_AmbientAuth(t *testing.T) {
 	Expect(string(out)).NotTo(ContainSubstring("${auth:"), "parent config still has an unresolved ${auth:}")
 	Expect(string(out)).To(ContainSubstring("acme-staging"))
 	Expect(string(out)).To(ContainSubstring("state-bucket"))
+}
+
+// ResolveSecret reads the values a ${secret:} placeholder in the same deploy
+// resolves against, scoped ones included.
+func Test_Deploy_PluginSecretsMatchPlaceholders(t *testing.T) {
+	RegisterTestingT(t)
+	rec, key := scopeKey(t)
+	w := newScopedWorkspace(t, rec, map[string]string{
+		"auth:gcloud":                ambientGcloudAuth,
+		"staging-app-key":            "s3cr3t",
+		"STATE_BUCKET":               "state-bucket",
+		"sc-backup-project-key--app": "per-project-key",
+	})
+	t.Setenv("SC_KEY_APP_STAGING", key)
+
+	got, err := w.deploy(t, nil, "staging")
+	Expect(err).NotTo(HaveOccurred())
+	Expect(got).NotTo(BeNil())
+
+	grants := &scPlugin.SecretGrants{}
+	grants.Set(func(name string) (string, bool) { return placeholders.SecretValue(*got, name) },
+		map[string][]string{"backup": {"sc-backup"}, "app": {"staging"}})
+	ask := func(plugin, ref string) string {
+		resp, err := grants.ResolverFor(plugin, nil).ResolveSecret(context.Background(), &scpluginv1.ResolveSecretRequest{SecretRef: ref})
+		Expect(err).NotTo(HaveOccurred())
+		return resp.GetValue()
+	}
+	Expect(ask("backup", "sc-backup-project-key--app")).To(Equal("per-project-key"))
+	Expect(ask("app", "staging-app-key")).To(Equal(appEnv(got, "staging")["APP_KEY"]))
 }
 
 func Test_Deploy_ScopedOnly_MissingSecretFailsBeforePulumi(t *testing.T) {
