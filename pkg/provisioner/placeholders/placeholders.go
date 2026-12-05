@@ -173,17 +173,24 @@ func (p *placeholders) tplSecrets(stackName string, stack api.Stack, stacks api.
 			parentStack := stack.Server.Secrets.Inherit.Inherit
 			if iServerCfg, ok := stacks[parentStack]; !ok {
 				return noSubs, errors.Errorf("parent stack %q not found for stack %q", parentStack, stackName)
-			} else if sec, ok := iServerCfg.Secrets.Values[path]; !ok {
+			} else if sec, ok := SecretValue(iServerCfg, path); !ok {
 				return noSubs, errors.Errorf("secret %q not found in parent stack %q", path, parentStack)
 			} else {
 				return sec, nil
 			}
-		} else if sec, ok := stack.Secrets.Values[path]; !ok {
+		} else if sec, ok := SecretValue(stack, path); !ok {
 			return noSubs, errors.Errorf("secret %q not found in stack %q", path, stackName)
 		} else {
 			return sec, nil
 		}
 	}
+}
+
+// SecretValue is what ${secret:NAME} resolves to against stack: its merged
+// legacy and openable scoped values, legacy winning on conflict.
+func SecretValue(stack api.Stack, name string) (string, bool) {
+	v, ok := stack.Secrets.Values[name]
+	return v, ok
 }
 
 func (p *placeholders) extEnv(noSubstitution, path string, defaultValue *string) (string, error) {

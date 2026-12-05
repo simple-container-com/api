@@ -124,6 +124,7 @@ func (p *pulumi) ProvisionStack(ctx context.Context, cfg *api.ConfigFile, stack 
 		return errors.Wrap(err, "pre-engine plugin load")
 	}
 	defer p.closePreEnginePlugins()
+	p.grantPluginSecrets(stack, parentResources(stack))
 
 	if err := p.createStackIfNotExists(ctx, cfg, stack); err != nil {
 		return errors.Wrapf(err, "failed to create stack %q if not exists", stack.Name)
@@ -228,6 +229,7 @@ func (p *pulumi) DestroyParentStack(ctx context.Context, cfg *api.ConfigFile, pa
 		return errors.Wrap(err, "pre-engine plugin load")
 	}
 	defer p.closePreEnginePlugins()
+	p.grantPluginSecrets(parentStack, parentResources(parentStack))
 
 	s, err := p.selectStack(ctx, cfg, parentStack)
 	if err != nil {
@@ -255,6 +257,7 @@ func (p *pulumi) DestroyChildStack(ctx context.Context, cfg *api.ConfigFile, par
 		return errors.Wrap(err, "pre-engine plugin load")
 	}
 	defer p.closePreEnginePlugins()
+	p.grantPluginSecrets(parentStack, consumerComponents(parentStack, params.Environment))
 
 	_, err := p.selectStack(ctx, cfg, parentStack)
 	if err != nil {
@@ -284,6 +287,7 @@ func (p *pulumi) PreviewStack(ctx context.Context, cfg *api.ConfigFile, parentSt
 		return nil, errors.Wrap(err, "pre-engine plugin load")
 	}
 	defer p.closePreEnginePlugins()
+	p.grantPluginSecrets(parentStack, parentResources(parentStack))
 
 	err := p.createStackIfNotExists(ctx, cfg, parentStack)
 	if err != nil {
@@ -297,6 +301,7 @@ func (p *pulumi) PreviewChildStack(ctx context.Context, cfg *api.ConfigFile, par
 		return nil, errors.Wrap(err, "pre-engine plugin load")
 	}
 	defer p.closePreEnginePlugins()
+	p.grantPluginSecrets(parentStack, consumerComponents(parentStack, params.Environment))
 
 	childStack, err := p.initChildStackForDeploy(ctx, cfg, parentStack, params)
 	if err != nil {
@@ -330,6 +335,7 @@ func (p *pulumi) DeployStack(ctx context.Context, cfg *api.ConfigFile, parentSta
 		return errors.Wrap(err, "pre-engine plugin load")
 	}
 	defer p.closePreEnginePlugins()
+	p.grantPluginSecrets(parentStack, consumerComponents(parentStack, params.Environment))
 
 	childStack, err := p.initChildStackForDeploy(ctx, cfg, parentStack, params)
 	if err != nil {

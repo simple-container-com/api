@@ -140,7 +140,7 @@ func loadSchema(ctx context.Context, name string, spec api.PluginSpec) (*scplugi
 	if cached, ok := scPlugin.CachedSchema(spec, scPlugin.DefaultCacheRoot); ok {
 		return cached, nil
 	}
-	cli, schema, err := scPlugin.ResolveAndSchema(ctx, name, spec, scPlugin.DefaultCacheRoot, nil, nil)
+	cli, schema, err := scPlugin.ResolveAndSchema(ctx, name, spec, scPlugin.DefaultCacheRoot, nil, nil, nil)
 	if err != nil {
 		return nil, err
 	}

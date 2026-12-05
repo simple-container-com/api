@@ -78,6 +78,11 @@ func (p *pulumi) releaseDroppedComponents(ctx context.Context, stack api.Stack, 
 		return
 	}
 	types := lo.Uniq(lo.Map(pdc.UsedResources, func(u pApi.PreDestroyUsedResource, _ int) string { return u.Descriptor.Type }))
+	if p.preEnginePlugins != nil {
+		p.preEnginePlugins.addSecretGrants(lo.Map(pdc.UsedResources, func(u pApi.PreDestroyUsedResource, _ int) servedResource {
+			return servedResource{name: u.Descriptor.Name, typ: u.Descriptor.Type}
+		}))
+	}
 	p.logger.Info(ctx, "stack %q no longer uses %v: deregistering it from those components", stack.Name, resolved)
 	for _, h := range pApi.ComponentReleaseHooks {
 		if !lo.Some(h.OwnedTypes, types) {
