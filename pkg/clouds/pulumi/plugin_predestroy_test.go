@@ -184,3 +184,18 @@ func TestPreDestroySidecar_UnimplementedIsDebugOtherErrorsWarn(t *testing.T) {
 	Expect(find(crashed, "plugin crashed")).To(Equal([]string{"WARN"}))
 	Expect(find(crashed, "has no PreDestroy hook")).To(BeEmpty())
 }
+
+func TestPreDestroySidecar_SendsProjectName(t *testing.T) {
+	RegisterTestingT(t)
+	stub := &stubPreDestroyClient{}
+	sidecar := (&preEnginePluginBundle{}).makePreDestroySidecar(scPlugin.NewClientWithStub(stub), "sc-plugin-x", nil)
+	stack := api.Stack{Name: "backend"}
+	params := api.DestroyParams{StackParams: api.StackParams{StackName: "backend", Environment: "prod"}}
+	sidecar(context.Background(), stack, params, auto.Stack{}, pApi.PreDestroyContext{Project: "backend-project"}, logger.New())
+	Expect(stub.gotReq.GetHeader().GetProjectName()).To(Equal("backend-project"))
+}
+
+func TestStackProject_ZeroStackIsEmpty(t *testing.T) {
+	RegisterTestingT(t)
+	Expect(stackProject(context.Background(), auto.Stack{})).To(BeEmpty())
+}
