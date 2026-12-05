@@ -53,7 +53,7 @@ func convertStackConfigViaPlugin(ctx context.Context, pluginName string, req api
 		return nil, errors.Errorf("stackread: no plugin spec recorded for plugin %q — did the pre-parse run?", pluginName)
 	}
 
-	cli, _, err := scPlugin.ResolveAndSchema(ctx, pluginName, spec, scPlugin.DefaultCacheRoot, nil, nil)
+	cli, _, err := scPlugin.ResolveAndSchema(ctx, pluginName, spec, scPlugin.DefaultCacheRoot, nil, nil, nil)
 	if err != nil {
 		return nil, errors.Wrapf(err, "stackread: dial plugin %q for ConvertStackConfig", pluginName)
 	}

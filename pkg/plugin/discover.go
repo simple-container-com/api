@@ -76,6 +76,7 @@ func ResolveAndSchema(
 	cacheRoot string,
 	logger hclog.Logger,
 	peer PeerDispatcher,
+	secret SecretResolver,
 ) (cli *Client, schema *scpluginv1.SchemaResponse, err error) {
 	resolvedPath, err := ResolveBinaryPath(spec, cacheRoot)
 	if err != nil {
@@ -93,6 +94,7 @@ func ResolveAndSchema(
 		Managed: true,
 		Logger:  logger,
 		Peer:    peer,
+		Secret:  secret,
 	})
 	if err != nil {
 		return nil, nil, err

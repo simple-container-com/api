@@ -57,6 +57,9 @@ type scCloudPlugin struct {
 	// Unimplemented, so a plugin that calls PeerInvoke anyway gets a
 	// clear error rather than a hang.
 	Peer PeerDispatcher
+
+	// Secret serves ResolveSecret on the broker endpoint; host side only.
+	Secret SecretResolver
 }
 
 // scCloudPluginClient wraps the SCCloudPlugin stub with the broker
@@ -108,7 +111,7 @@ func (p *scCloudPlugin) GRPCServer(broker *hplugin.GRPCBroker, s *grpc.Server) e
 // the listener's address hasn't been advertised yet.
 func (p *scCloudPlugin) GRPCClient(_ context.Context, broker *hplugin.GRPCBroker, c *grpc.ClientConn) (interface{}, error) {
 	brokerID := broker.NextId()
-	cb := NewCallbackServer(p.Peer)
+	cb := NewCallbackServer(p.Peer, p.Secret)
 	readyCh := make(chan struct{})
 	go func() {
 		broker.AcceptAndServe(brokerID, func(opts []grpc.ServerOption) *grpc.Server {
@@ -133,17 +136,17 @@ func (p *scCloudPlugin) GRPCClient(_ context.Context, broker *hplugin.GRPCBroker
 	}, nil
 }
 
-// pluginSet is the map hashicorp/go-plugin uses to resolve the Plugin by name.
-// Pass a non-nil Impl on the plugin side; pass a non-nil Peer on the host
-// side when composite plugins are needed.
-func pluginSet(impl scpluginv1.SCCloudPluginServer, peer PeerDispatcher) hplugin.PluginSet {
+// hostPluginSet is the SC-core-side PluginSet for one spawned plugin.
+func hostPluginSet(peer PeerDispatcher, secret SecretResolver) hplugin.PluginSet {
 	return hplugin.PluginSet{
-		PluginName: &scCloudPlugin{Impl: impl, Peer: peer},
+		PluginName: &scCloudPlugin{Peer: peer, Secret: secret},
 	}
 }
 
 // PluginSet is the plugin-side PluginSet (Impl set, no Peer).
 // Kept for Serve() callers in plugin binaries.
 func PluginSet(impl scpluginv1.SCCloudPluginServer) hplugin.PluginSet {
-	return pluginSet(impl, nil)
+	return hplugin.PluginSet{
+		PluginName: &scCloudPlugin{Impl: impl},
+	}
 }

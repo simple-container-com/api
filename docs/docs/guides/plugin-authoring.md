@@ -493,8 +493,64 @@ to the operator-configured registrar (typically `cloudflare`).
 
 **References**:
 - [`api/pkg/plugin/peer.go`](https://github.com/simple-container-com/api/blob/main/pkg/plugin/peer.go) — plugin-side helper.
-- [`api/pkg/plugin/callback_server.go`](https://github.com/simple-container-com/api/blob/main/pkg/plugin/callback_server.go) — core-side server (also carries the ResolveSecret/ResolveCredential stubs — Vault pattern, Addendum R work).
+- [`api/pkg/plugin/callback_server.go`](https://github.com/simple-container-com/api/blob/main/pkg/plugin/callback_server.go): core-side server (PeerInvoke and ResolveSecret; ResolveCredential is not implemented yet).
 - Design: [`03-architecture.md`](https://github.com/simple-container-com/forge/blob/main/docs/design/2026-10-24/sc-plugin-architecture/03-architecture.md) §9.
+
+### 3.4 Reading a secret at deploy time: ResolveSecret
+
+A plugin can ask SC core for a secret of the running deploy through the
+SCCore `ResolveSecret` RPC. Use it when the secret's name depends on the
+deploy, so a `${secret:...}` placeholder in the parent's config cannot name
+it.
+
+```go
+import scPlugin "github.com/simple-container-com/api/pkg/plugin"
+
+value, found, err := scPlugin.ResolveSecret(ctx, req.GetHeader(), "sc-backup-project-key--"+project)
+if err != nil {
+    return nil, err // PermissionDenied or a transport error
+}
+if !found {
+    value = signingKey // fall back
+}
+```
+
+**What it returns.** Exactly what a `${secret:NAME}` placeholder in the
+same deploy resolves to: the stack's legacy `secrets.yaml` merged with
+every scope the deploy can open, legacy winning on conflict. It grants no
+new access: a deploy that cannot open a scope cannot resolve its names.
+
+**The prefix rule.** A plugin may only read names that start with
+`<resourceName>-` for a resource of a type it serves in this deploy:
+
+- on a consumer deploy (`sc deploy`), the Components in the client
+  stack's `uses:`;
+- on a parent provision or preview, every resource of the parent stack.
+
+Any other name answers `PermissionDenied`, carries no value, and SC core
+logs a WARN naming the plugin and the name. A name the plugin may read but
+the deploy cannot open answers `NotFound`.
+
+**The helper.** `ResolveSecret(ctx, header, ref) (value, found, err)`
+returns `found == false` with no error for `NotFound`, for an SC core
+that predates `ResolveSecret`, and for a header with no SCCore endpoint.
+Keep `value` out of logs, errors and stack outputs.
+
+**Per-project keys.** A component resource `sc-backup` serves many
+consumer projects and wants a distinct key for each. Store one secret per
+project, named after the resource: `sc-backup-project-key--app` for
+project `app`, in a scope that project's deploy can open. At a consumer
+deploy the plugin reads `sc-backup-project-key--<project>` and falls back
+to its shared `signingKey` when the name is not found. One name with
+different values in two scopes of a stack is an integrity error, so the
+per-project value needs a per-project name.
+
+**Do not export secrets from a Component.** Every consumer deployer can
+read and decrypt the parent stack's outputs. When a Component's
+`Provision` returns a secret output (a Pulumi secret, or an `InputValue`
+with `secret` set), SC core logs a WARN for each such output. Hand keys
+and credentials to consumers at deploy time instead: `ResolveSecret`, or a
+secret env var from `ComputeProcess`.
 
 ---
 

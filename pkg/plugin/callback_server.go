@@ -6,9 +6,9 @@ package plugin
 import (
 	"context"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
-
-	"github.com/pkg/errors"
 
 	scpluginv1 "github.com/simple-container-com/api/pkg/plugin/proto/v1"
 )
@@ -31,15 +31,14 @@ type PeerDispatcher interface {
 	DispatchPeer(ctx context.Context, pluginName, rpcName string, payload []byte) ([]byte, error)
 }
 
-// SecretResolver and CredentialResolver are placeholders for the two
-// other SCCore RPCs. Neither has a core-side implementation today — the
-// bus declares them but no plugin can usefully call them yet (noted in
-// Addendum R and this PR's design). The server below returns
-// Unimplemented until they land, which is observable but harmless.
+// SecretResolver serves ResolveSecret for one plugin. Core's implementation
+// is SecretGrants.ResolverFor (secret_resolver.go).
 type SecretResolver interface {
 	ResolveSecret(ctx context.Context, req *scpluginv1.ResolveSecretRequest) (*scpluginv1.ResolveSecretResponse, error)
 }
 
+// CredentialResolver has no core-side implementation yet; ResolveCredential
+// answers Unimplemented.
 type CredentialResolver interface {
 	ResolveCredential(ctx context.Context, req *scpluginv1.ResolveCredentialRequest) (*scpluginv1.ResolveCredentialResponse, error)
 }
@@ -48,11 +47,8 @@ type CredentialResolver interface {
 // these per spawned plugin, exposed over the hashicorp/go-plugin broker
 // at the stream id passed in RequestHeader.sccore_broker_stream.
 //
-// Fields are set per-plugin by NewCallbackServer so lookups into the
-// plugin registry route to the right loader context. Nil fields answer
-// Unimplemented — which is correct for ResolveSecret/ResolveCredential
-// in Phase 1e and lets us ship PeerInvoke without the Vault pattern's
-// callback plumbing.
+// Fields are set per-plugin by NewCallbackServer, so the server instance
+// identifies the calling plugin. Nil fields answer Unimplemented.
 type CallbackServer struct {
 	scpluginv1.UnimplementedSCCoreServer
 
@@ -60,17 +56,16 @@ type CallbackServer struct {
 	// loaded-plugins registry. Nil → PeerInvoke returns Unimplemented.
 	Peer PeerDispatcher
 
-	// Secret and Credential are the Vault-pattern callbacks. Nil in
-	// Phase 1e; the proto fields and this server slot are reserved so a
-	// future Addendum can wire them without reshaping the server.
-	Secret     SecretResolver
+	// Secret is bound to this plugin's identity. Nil → ResolveSecret
+	// returns Unimplemented.
+	Secret SecretResolver
+	// Credential is not wired yet.
 	Credential CredentialResolver
 }
 
 // NewCallbackServer builds the SCCore impl SC core serves per-plugin.
-// Pass only Peer today; Secret/Credential are reserved and ignored.
-func NewCallbackServer(peer PeerDispatcher) *CallbackServer {
-	return &CallbackServer{Peer: peer}
+func NewCallbackServer(peer PeerDispatcher, secret SecretResolver) *CallbackServer {
+	return &CallbackServer{Peer: peer, Secret: secret}
 }
 
 // PeerInvoke is the composite-plugin broker. Looks the target plugin
@@ -98,20 +93,21 @@ func (s *CallbackServer) PeerInvoke(ctx context.Context, req *scpluginv1.PeerInv
 	return &scpluginv1.PeerInvokeResponse{Payload: out}, nil
 }
 
-// ResolveSecret / ResolveCredential — kept at Unimplemented until the
-// Vault pattern is wired (Addendum R follow-up). The proto field + this
-// server slot are reserved so adding them later is a behaviour change,
-// not a wire change.
+// ResolveSecret answers PermissionDenied for a name outside the plugin's
+// grant and NotFound for a granted name the deploy cannot open. run_token
+// is not checked: core does not mint one, and the server instance already
+// identifies the plugin.
 func (s *CallbackServer) ResolveSecret(ctx context.Context, req *scpluginv1.ResolveSecretRequest) (*scpluginv1.ResolveSecretResponse, error) {
 	if s.Secret == nil {
-		return nil, errors.New("ResolveSecret is not wired on this SC core — Vault pattern is still Addendum R work")
+		return nil, status.Error(codes.Unimplemented, "ResolveSecret is not wired for this plugin")
 	}
 	return s.Secret.ResolveSecret(ctx, req)
 }
 
+// ResolveCredential is not implemented by core yet.
 func (s *CallbackServer) ResolveCredential(ctx context.Context, req *scpluginv1.ResolveCredentialRequest) (*scpluginv1.ResolveCredentialResponse, error) {
 	if s.Credential == nil {
-		return nil, errors.New("ResolveCredential is not wired on this SC core — Vault pattern is still Addendum R work")
+		return nil, status.Error(codes.Unimplemented, "ResolveCredential is not implemented by this SC core")
 	}
 	return s.Credential.ResolveCredential(ctx, req)
 }

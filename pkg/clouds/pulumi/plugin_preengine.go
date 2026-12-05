@@ -80,6 +80,8 @@ type preEnginePluginBundle struct {
 	clients map[string]*scPlugin.Client           // name → spawned plugin
 	schemas map[string]*scpluginv1.SchemaResponse // name → schema
 	byType  map[string]string                     // state-store or secrets type → plugin name
+	// secrets backs every plugin's ResolveSecret for this deploy.
+	secrets *scPlugin.SecretGrants
 	// logCtx governs the LogStream consumer goroutine spawned per plugin
 	// after loadOne. Close() cancels this ctx so the consumers return and
 	// the stream RPC ends cleanly on the plugin side.
@@ -107,6 +109,7 @@ func newPreEnginePluginBundle(callerCtx context.Context, log logger.Logger) *pre
 		clients:   map[string]*scPlugin.Client{},
 		schemas:   map[string]*scpluginv1.SchemaResponse{},
 		byType:    map[string]string{},
+		secrets:   &scPlugin.SecretGrants{},
 		logCtx:    ctx,
 		logCancel: cancel,
 	}
@@ -211,7 +214,7 @@ func (b *preEnginePluginBundle) loadOne(ctx context.Context, name string, spec a
 	// captures the bundle so lookups route to all plugins loaded in
 	// this process, including those that spawn after this one — the
 	// lookup is lazy, done at call time.
-	cli, schema, err := scPlugin.ResolveAndSchema(ctx, name, spec, scPlugin.DefaultCacheRoot, nil, &bundlePeerDispatcher{bundle: b})
+	cli, schema, err := scPlugin.ResolveAndSchema(ctx, name, spec, scPlugin.DefaultCacheRoot, nil, &bundlePeerDispatcher{bundle: b}, b.secrets.ResolverFor(name, b.warn))
 	if err != nil {
 		return err
 	}
