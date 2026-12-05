@@ -32,6 +32,9 @@ func runPreDestroyHooks(preview bool, hooks []func(auto.Stack), stackSource auto
 }
 
 func runPreDestroyHookFuncs(ctx context.Context, stack api.Stack, params api.DestroyParams, stackSource auto.Stack, pdc pApi.PreDestroyContext, p *pulumi) {
+	if pdc.Project == "" {
+		pdc.Project = stackProject(ctx, stackSource)
+	}
 	for _, hook := range pApi.PreDestroyHookFuncs {
 		hook(ctx, stack, params, stackSource, pdc, p.logger)
 	}
@@ -195,4 +198,18 @@ func plainOutput(v resource.PropertyValue) any {
 		}
 		return nil, false
 	})
+}
+
+// stackProject is the Pulumi project of stackSource, empty when the stack
+// has no workspace (a zero-value auto.Stack).
+func stackProject(ctx context.Context, stackSource auto.Stack) string {
+	ws := stackSource.Workspace()
+	if ws == nil {
+		return ""
+	}
+	ps, err := ws.ProjectSettings(ctx)
+	if err != nil || ps == nil {
+		return ""
+	}
+	return string(ps.Name)
 }

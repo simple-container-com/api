@@ -26,6 +26,8 @@ type (
 // PreDestroyContext is what a pre-destroy hook gets beyond the stack itself.
 type PreDestroyContext struct {
 	DryRun bool
+	// Project is the Pulumi project of the stack being destroyed.
+	Project string
 	// UsedResources is set on a child stack destroy only: the child's
 	// plugin-owned `uses:` entries, in declaration order.
 	UsedResources []PreDestroyUsedResource

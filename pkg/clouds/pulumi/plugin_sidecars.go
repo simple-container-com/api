@@ -626,6 +626,7 @@ func (b *preEnginePluginBundle) makeProviderSidecar(cli *scPlugin.Client, plugin
 			// a path that runs once per provider per stack.
 			Header: &scpluginv1.RequestHeader{
 				MonitorAddress: addr, StackName: stackName, Environment: env, DryRun: ctx.DryRun(),
+				ProjectName: ctx.Project(),
 			},
 			ProviderType:         typeToken,
 			ProviderResourceName: input.Descriptor.Name,
@@ -670,7 +671,7 @@ func (b *preEnginePluginBundle) makeRegistrarSidecar(cli *scPlugin.Client, plugi
 			baseDnsZone = params.DnsPreference.BaseZone
 		}
 		resp, err := cli.ProvisionRegistrar(sdkCtx.Context(), &scpluginv1.ProvisionRegistrarRequest{
-			Header:        &scpluginv1.RequestHeader{MonitorAddress: addr},
+			Header:        &scpluginv1.RequestHeader{MonitorAddress: addr, ProjectName: sdkCtx.Project()},
 			RegistrarType: typeToken,
 			Config:        configMap,
 			BaseDnsZone:   baseDnsZone,
@@ -839,6 +840,7 @@ func (b *preEnginePluginBundle) makeComputeProcessorSidecar(cli *scPlugin.Client
 		resp, err := cli.ComputeProcess(ctx.Context(), &scpluginv1.ComputeProcessRequest{
 			Header: &scpluginv1.RequestHeader{
 				MonitorAddress: addr, StackName: stackName, Environment: env, DryRun: ctx.DryRun(),
+				ProjectName: ctx.Project(),
 				// The CONSUMER's deploy identity, which is the point of
 				// this hook: a component registering a tenant needs to
 				// know which version of the consumer just deployed.
@@ -1035,7 +1037,7 @@ func (b *preEnginePluginBundle) makePreDestroySidecar(cli *scPlugin.Client, plug
 		}
 
 		if _, err := cli.PreDestroy(ctx, &scpluginv1.PreDestroyRequest{
-			Header:               &scpluginv1.RequestHeader{StackName: stack.Name, Environment: params.Environment, DryRun: pdc.DryRun},
+			Header:               &scpluginv1.RequestHeader{StackName: stack.Name, Environment: params.Environment, DryRun: pdc.DryRun, ProjectName: pdc.Project},
 			StackOutputs:         outputs,
 			ClientDescriptorJson: clientDescriptorJSON,
 			DestroyParamsJson:    destroyParamsJSON,

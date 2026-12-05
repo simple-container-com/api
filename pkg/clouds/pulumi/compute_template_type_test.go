@@ -108,3 +108,10 @@ func TestDeployTemplateName(t *testing.T) {
 		})
 	}
 }
+
+// Plugins key per-project secrets and tenant binding on project_name, so the
+// compute processor must carry the Pulumi project.
+func TestComputeProcessorSidecar_SendsProjectName(t *testing.T) {
+	RegisterTestingT(t)
+	Expect(runComputeSidecar(t, nil).GetHeader().GetProjectName()).To(Equal("project"))
+}
