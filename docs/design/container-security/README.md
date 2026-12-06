@@ -505,7 +505,7 @@ cosign verify \
 | `security/reporting` | 4 | DefectDojo client, test title, reimport |
 | `security/tools` | 10 | Installer, version, registry |
 
-**E2E validation:** Tested on Everworker (AWS ECR, Blacksmith) and PAY-SPACE (GCP Artifact Registry, Docker container).
+**E2E validation:** Tested on an AWS deployment (ECR, Blacksmith runners) and a GCP deployment (Artifact Registry, Docker container).
 - GCP GCR + Cloud Run deployment
 
 ---
@@ -544,26 +544,26 @@ cosign verify \
 
 ## Implementation Status
 
-All phases complete. Validated on Everworker (AWS ECR, Blacksmith runners)
-and PAY-SPACE (GCP Artifact Registry, SC Docker Action containers).
+All phases complete. Validated on AWS (ECR, Blacksmith runners)
+and GCP (Artifact Registry, SC Docker Action containers).
 
 **Branch:** `simple-forge/issue-93-feature-request-container-imag-ta061x`
 **Issue:** https://github.com/simple-container-com/api/issues/93
 
 | Feature | Status | Tested |
 |---------|--------|--------|
-| Vulnerability scanning (grype + trivy) | Done | EW + PAY-SPACE |
-| Image signing (keyless OIDC) | Done | EW + PAY-SPACE |
+| Vulnerability scanning (grype + trivy) | Done | AWS + GCP |
+| Image signing (keyless OIDC) | Done | AWS + GCP |
 | Image verification | Done | EW |
-| SBOM generation (syft cyclonedx) | Done | EW + PAY-SPACE |
+| SBOM generation (syft cyclonedx) | Done | AWS + GCP |
 | SBOM attestation + verify | Done | EW |
 | SLSA v1.0 provenance + verify | Done | EW |
-| DefectDojo upload | Done | EW + PAY-SPACE |
-| GitHub Step Summary | Done | EW + PAY-SPACE |
-| PR comment file | Done | EW + PAY-SPACE |
-| Tool auto-install | Done | EW + PAY-SPACE |
-| Docker container compatibility | Done | PAY-SPACE |
-| softFail control | Done | EW + PAY-SPACE |
+| DefectDojo upload | Done | AWS + GCP |
+| GitHub Step Summary | Done | AWS + GCP |
+| PR comment file | Done | AWS + GCP |
+| Tool auto-install | Done | AWS + GCP |
+| Docker container compatibility | Done | GCP |
+| softFail control | Done | AWS + GCP |
 
 ## References
 

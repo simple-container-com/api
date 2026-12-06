@@ -540,10 +540,26 @@ Keep `value` out of logs, errors and stack outputs.
 consumer projects and wants a distinct key for each. Store one secret per
 project, named after the resource: `sc-backup-project-key--app` for
 project `app`, in a scope that project's deploy can open. At a consumer
-deploy the plugin reads `sc-backup-project-key--<project>` and falls back
-to its shared `signingKey` when the name is not found. One name with
-different values in two scopes of a stack is an integrity error, so the
-per-project value needs a per-project name.
+deploy the plugin reads `sc-backup-project-key--<project>`, where
+`<project>` is `RequestHeader.project_name`. One name with different
+values in two scopes of a stack is an integrity error, so the per-project
+value needs a per-project name.
+
+`project_name` is the Pulumi project of the running deploy. SC core sends
+it to `Provision`, `PreProvision`, `ComputeProcess`, provider and
+registrar sidecars and `PreDestroy` from 2026.12.8; earlier cores sent it
+only to `Provision` and `PreProvision`, so a compute processor saw an
+empty project.
+Treat an empty `project_name` as "no project key available".
+
+**Keep the shared key off consumers.** List the shared master key (for
+example `signingKey`) in `ComponentProvisionOnlyFields`: SC core then
+strips it from what a consumer deploy sees, and its unresolved-placeholder
+check runs on that stripped view, so consumer scopes never need a copy of
+the master. The plugin signs with the project key, and fails with an error
+naming `<resource>-project-key--<project>` when it is missing. Only a
+core that ignores provision-only fields still hands the master over; a
+plugin may fall back to it then.
 
 **Do not export secrets from a Component.** Every consumer deployer can
 read and decrypt the parent stack's outputs. When a Component's

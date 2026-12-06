@@ -77,7 +77,7 @@ func (e *Executor) getRelevantParentStackName(ctx context.Context) string {
 
 	// If STACK_NAME is in format "org/project/stack", try just the stack part
 	if parts := strings.Split(stackName, "/"); len(parts) > 1 {
-		shortStackName := parts[len(parts)-1] // Get "pay-space" from "organization/infrastructure/pay-space"
+		shortStackName := parts[len(parts)-1] // Get "parent" from "organization/infrastructure/parent"
 		if stack, exists := stacks[shortStackName]; exists {
 			e.logger.Info(ctx, "Found stack using short name: %s (from %s)", shortStackName, stackName)
 			return e.processStackForParentName(ctx, shortStackName, stack)
