@@ -1,6 +1,6 @@
 # Dependabot — simple-container-com/api
 #
-# Two independent PR streams (matches the PAY-SPACE org rollout):
+# Two independent PR streams (same model as the downstream consumers):
 #
 #   SECURITY-FIRST  (languages: gomod, pip) — `open-pull-requests-limit: 0`
 #     disables routine version bumps, leaving ONLY security-advisory PRs.

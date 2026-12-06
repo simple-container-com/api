@@ -65,7 +65,7 @@ func settle(rctx *Context, handlerErr error) error {
 // RPCs the closure was dropped and the app deployed with no database proxy.
 func TestPreProcessors_ParkedByComputeProcessAndRunByTheTemplate(t *testing.T) {
 	resetBridge(t)
-	const stack = "pp-support-bot--production"
+	const stack = "app--production"
 	computeDrained, provisionDrained := 0, 0
 
 	compute := fakeCtx(stack, &computeDrained, nil)

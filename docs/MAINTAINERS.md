@@ -14,7 +14,7 @@ access is shared per the access map below.
 |---|---|---|
 | **Ilia Sadykov** | [@smecsia](https://github.com/smecsia) | Project lead, core maintainer |
 | **Universe Ops** | [@universe-ops](https://github.com/universe-ops) | Core maintainer — features + cloud integrations |
-| **Dmitrii "Creed"** | [@Cre-eD](https://github.com/Cre-eD) | DevSecOps lead, security contact, release-pipeline owner, downstream-consumer support (Integrail / PAY-SPACE / EverWorker) |
+| **Dmitrii "Creed"** | [@Cre-eD](https://github.com/Cre-eD) | DevSecOps lead, security contact, release-pipeline owner, downstream-consumer support |
 
 ## Active contributors
 
@@ -212,6 +212,6 @@ Preferred channel is GitHub Security Advisory; email fallback is
 - **Public issues / PRs**: this repo
 - **Discussions**: this repo's Discussions tab
 - **Security (private)**: GHSA / email per `SECURITY.md`
-- **Downstream coordination** (Integrail, PAY-SPACE consumers): direct
+- **Downstream coordination** (downstream consumers): direct
   channels held by maintainers, not part of public-facing project
   governance

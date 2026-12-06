@@ -605,7 +605,7 @@ jobs:
         uses: simple-container-com/actions/install-attest-tools@bfa04ded2bf29f6e84754838f4684ab9df292b42 # main
       # Attestation for preview images. Preview builds run the same sign + SBOM
       # + SLSA steps as production releases, so consumers pin-testing a
-      # preview version (per project_sc_preview memory: PAY-SPACE pins workflows
+      # preview version (consumers pin workflows
       # to versioned preview builds) can verify the same way they verify prod.
       # Same steps, weaker promise: a preview does NOT get the release gate, and
       # its tags go live before anything is signed. The warn-only aggregator

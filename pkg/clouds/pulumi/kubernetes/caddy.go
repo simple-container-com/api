@@ -174,7 +174,7 @@ const caddyfileRenderScript = `
 	        echo "}" >> "$out"
           fi
 	      # Dedup state: first non-blank, non-comment line of each annotation is
-	      # the site address (e.g. "http://support-payhey.pay.space {") or the
+	      # the site address (e.g. "http://app.example.com {") or the
 	      # "handle_path /<prefix>*" matcher for prefix routing. Whitespace is
 	      # trimmed both sides so an indentation difference can't pass through as
 	      # a distinct key. Already-seen keys are skipped — most-recently-created
