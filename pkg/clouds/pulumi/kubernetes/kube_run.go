@@ -303,8 +303,9 @@ func KubeRunWithProvider(
 
 	params.Log.Info(ctx.Context(), "🔍 DEBUG: kubeArgs.Affinity passed to DeploySimpleContainer: %+v", kubeArgs.Affinity)
 
-	if kubeRunInput.RegistryRequiresAuth() {
-		kubeArgs.ImagePullSecret = lo.ToPtr(kubeRunInput.RegistryCredentials)
+	// The cluster only pulls, so it gets the pull-only pair when one is configured.
+	if pull := kubeRunInput.PullCredentials(); pull.RegistryRequiresAuth() {
+		kubeArgs.ImagePullSecret = lo.ToPtr(pull)
 	}
 
 	sc, err := DeploySimpleContainer(ctx, kubeArgs)

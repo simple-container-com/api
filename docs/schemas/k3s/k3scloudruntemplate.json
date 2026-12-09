@@ -22,6 +22,12 @@
       "dockerRegistryPassword": {
         "type": "string"
       },
+      "dockerRegistryPullPassword": {
+        "type": "string"
+      },
+      "dockerRegistryPullUsername": {
+        "type": "string"
+      },
       "dockerRegistryURL": {
         "type": "string"
       },

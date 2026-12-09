@@ -528,11 +528,12 @@ func deployComposeToHost(
 	}
 	if in.EffectiveImageDelivery() == vm.ImageDeliveryRegistry {
 		pull = pullRequired
-		if in.RegistryRequiresAuth() {
+		// The machine only pulls, so it logs in with the pull-only pair when one is set.
+		if pull := in.PullCredentials(); pull.RegistryRequiresAuth() {
 			if _, err := step(
 				"registry-login",
-				registryLoginScript(lo.FromPtr(in.DockerRegistryURL), lo.FromPtr(in.DockerRegistryUsername)),
-				secretString(lo.FromPtr(in.DockerRegistryPassword)).ToStringPtrOutput(), true,
+				registryLoginScript(lo.FromPtr(pull.DockerRegistryURL), lo.FromPtr(pull.DockerRegistryUsername)),
+				secretString(lo.FromPtr(pull.DockerRegistryPassword)).ToStringPtrOutput(), true,
 			); err != nil {
 				return nil, err
 			}

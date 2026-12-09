@@ -4,6 +4,7 @@
 package docker
 
 import (
+	"encoding/base64"
 	"testing"
 
 	. "github.com/onsi/gomega"
@@ -82,4 +83,57 @@ func TestRegistryCredentials_RegistryRequiresAuth(t *testing.T) {
 			Expect(tc.creds.RegistryRequiresAuth()).To(Equal(tc.want))
 		})
 	}
+}
+
+// The cluster's pull secret must never carry the push credential when a pull-only
+// pair is configured, and must be unchanged when it is not.
+func TestRegistryCredentials_PullCredentials(t *testing.T) {
+	RegisterTestingT(t)
+
+	push := RegistryCredentials{
+		DockerRegistryURL:      lo.ToPtr("cr.example.com/team"),
+		DockerRegistryUsername: lo.ToPtr("pusher"),
+		DockerRegistryPassword: lo.ToPtr("push-secret"),
+	}
+
+	t.Run("no pull pair falls back to push pair", func(t *testing.T) {
+		RegisterTestingT(t)
+		Expect(push.PullCredentials()).To(Equal(push))
+	})
+
+	t.Run("pull pair replaces the credentials, keeps the url", func(t *testing.T) {
+		RegisterTestingT(t)
+		c := push
+		c.DockerRegistryPullUsername = lo.ToPtr("puller")
+		c.DockerRegistryPullPassword = lo.ToPtr("pull-secret")
+
+		got := c.PullCredentials()
+		Expect(lo.FromPtr(got.DockerRegistryURL)).To(Equal("cr.example.com/team"))
+		Expect(lo.FromPtr(got.DockerRegistryUsername)).To(Equal("puller"))
+		Expect(lo.FromPtr(got.DockerRegistryPassword)).To(Equal("pull-secret"))
+
+		secret, err := got.ToImagePullSecret()
+		Expect(err).To(BeNil())
+		decoded, err := base64.StdEncoding.DecodeString(secret)
+		Expect(err).To(BeNil())
+		Expect(string(decoded)).NotTo(ContainSubstring("push-secret"))
+		Expect(string(decoded)).NotTo(ContainSubstring("pusher"))
+	})
+
+	t.Run("half-set pull pair is ignored, never mixed with the push pair", func(t *testing.T) {
+		RegisterTestingT(t)
+		c := push
+		c.DockerRegistryPullUsername = lo.ToPtr("puller")
+		Expect(c.PullCredentials()).To(Equal(c))
+	})
+
+	t.Run("pull pair works with no push pair configured", func(t *testing.T) {
+		RegisterTestingT(t)
+		c := RegistryCredentials{
+			DockerRegistryURL:          lo.ToPtr("cr.example.com/team"),
+			DockerRegistryPullUsername: lo.ToPtr("puller"),
+			DockerRegistryPullPassword: lo.ToPtr("pull-secret"),
+		}
+		Expect(c.PullCredentials().RegistryRequiresAuth()).To(BeTrue())
+	})
 }
