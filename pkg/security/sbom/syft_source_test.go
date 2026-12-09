@@ -5,6 +5,8 @@ package sbom
 
 import (
 	"context"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,8 +40,50 @@ func TestSyftSource(t *testing.T) {
 
 func TestSyftSource_NoDockerMeansRegistry(t *testing.T) {
 	RegisterTestingT(t)
-	t.Setenv("PATH", t.TempDir())
+	t.Setenv("DOCKER_HOST", "unix://"+filepath.Join(t.TempDir(), "absent.sock"))
 	Expect(NewSyftGenerator().source(context.Background(), testDigestRef)).To(Equal("registry:" + testDigestRef))
+}
+
+// The probe must reach the daemon through the Engine API socket, with no
+// docker binary on PATH, as inside the GitHub action image.
+func TestSyftSource_DaemonAPIWithoutCLI(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		want   string
+	}{
+		{"image held", http.StatusOK, "docker:"},
+		{"image absent", http.StatusNotFound, "registry:"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			RegisterTestingT(t)
+			sock := filepath.Join(t.TempDir(), "d.sock")
+			ln, err := net.Listen("unix", sock)
+			Expect(err).ToNot(HaveOccurred())
+			var asked []string
+			srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/_ping") {
+					w.Header().Set("Api-Version", "1.47")
+					return
+				}
+				asked = append(asked, r.URL.Path)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				if tc.status == http.StatusOK {
+					_, _ = w.Write([]byte(`{"Id":"sha256:abc"}`))
+				} else {
+					_, _ = w.Write([]byte(`{"message":"no such image"}`))
+				}
+			})}
+			go func() { _ = srv.Serve(ln) }()
+			defer srv.Close()
+			t.Setenv("DOCKER_HOST", "unix://"+sock)
+			t.Setenv("PATH", t.TempDir())
+
+			Expect(NewSyftGenerator().source(context.Background(), testDigestRef)).To(Equal(tc.want + testDigestRef))
+			Expect(asked).To(ContainElement(ContainSubstring("/images/" + testDigestRef + "/json")))
+		})
+	}
 }
 
 // Generate must hand syft the source that source() picked: a regression to a

@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/moby/moby/client"
 )
 
 // SyftGenerator implements SBOM generation using Syft
@@ -103,7 +105,20 @@ func (g *SyftGenerator) inLocalDaemon(ctx context.Context, image string) bool {
 	if g.localImageExists != nil {
 		return g.localImageExists(ctx, image)
 	}
-	return exec.CommandContext(ctx, "docker", "image", "inspect", "--format", "{{.Id}}", image).Run() == nil
+	return daemonHasImage(ctx, image)
+}
+
+// daemonHasImage asks the Docker Engine API, not the docker CLI: the GitHub
+// action image ships no docker binary, so a CLI probe always failed there and
+// every SBOM pulled the whole image back from the registry.
+func daemonHasImage(ctx context.Context, image string) bool {
+	cli, err := client.New(client.FromEnv)
+	if err != nil {
+		return false
+	}
+	defer cli.Close()
+	_, err = cli.ImageInspect(ctx, image)
+	return err == nil
 }
 
 // SupportsFormat checks if Syft supports the given format
