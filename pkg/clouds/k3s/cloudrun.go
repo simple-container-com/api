@@ -41,11 +41,22 @@ type K3sCloudrunTemplate struct {
 	// gke-autopilot's `gkeClusterResource`.
 	K3sClusterResource string `json:"k3sClusterResource" yaml:"k3sClusterResource"`
 
-	// The registry images are pushed to and pulled from. Required, and there is no
-	// fallback: unlike the vm-compose path, which can ship an image over SSH with
-	// `imageDelivery: ssh-tar`, a kubelet can only pull. A k3s stand with no reachable
-	// registry is a stand that cannot deploy — which on the RU-market track is a
-	// deliberate thing to surface at config time rather than at image-pull time.
+	// RegistryResource is the name of a container-registry resource in the same parent
+	// stack whose URL and credentials this template deploys with. Same role as
+	// gke-autopilot's `artifactRegistryResource`. The values are read from the parent
+	// stack's outputs (see pkg/clouds/pulumi/kubernetes ToRegistry*Export), so the
+	// provider that created the registry owns them and nothing is copied by hand.
+	//
+	// Mutually exclusive with the inline `dockerRegistry*` fields below, which remain
+	// the way to point at a registry that is not a resource of this parent stack.
+	RegistryResource string `json:"registryResource,omitempty" yaml:"registryResource,omitempty"`
+
+	// The registry images are pushed to and pulled from, for a registry that is not a
+	// resource of the parent stack. One of this or `registryResource` is required, and
+	// there is no further fallback: unlike the vm-compose path, which can ship an image
+	// over SSH with `imageDelivery: ssh-tar`, a kubelet can only pull. A k3s stand with
+	// no reachable registry is a stand that cannot deploy — which on the RU-market track
+	// is a deliberate thing to surface at config time rather than at image-pull time.
 	docker.RegistryCredentials `json:",inline" yaml:",inline"`
 
 	CaddyResource *string `json:"caddyResource,omitempty" yaml:"caddyResource,omitempty"` // name of the caddy resource in the parent stack
@@ -91,13 +102,35 @@ func (t *K3sCloudrunTemplate) Validate() error {
 	if t.K3sClusterResource == "" {
 		return errors.Errorf("`k3sClusterResource` must be specified: it names the %s resource in the parent stack whose kubeconfig to deploy through", ResourceTypeK3sCluster)
 	}
-	if url := t.DockerRegistryURL; url == nil || *url == "" {
-		return errors.Errorf("`dockerRegistryURL` must be specified: a kubelet can only pull images, so a k3s deploy has no equivalent of vm-compose's ssh-tar delivery")
+	if t.RegistryResource != "" {
+		// Two sources for one value is a precedence rule someone has to remember, and
+		// the loser is silent. Refuse instead.
+		if t.hasInlineRegistry() {
+			return errors.Errorf("`registryResource` and the inline `dockerRegistry*` fields are mutually exclusive: the registry's URL and credentials come from the parent stack's outputs when `registryResource` is set")
+		}
+	} else if url := t.DockerRegistryURL; url == nil || *url == "" {
+		return errors.Errorf("either `registryResource` or `dockerRegistryURL` must be specified: a kubelet can only pull images, so a k3s deploy has no equivalent of vm-compose's ssh-tar delivery")
 	}
 	if err := t.ValidateTls(); err != nil {
 		return err
 	}
 	return nil
+}
+
+// hasInlineRegistry reports whether any of the inline registry fields is set.
+func (t *K3sCloudrunTemplate) hasInlineRegistry() bool {
+	for _, v := range []*string{
+		t.DockerRegistryURL,
+		t.DockerRegistryUsername,
+		t.DockerRegistryPassword,
+		t.DockerRegistryPullUsername,
+		t.DockerRegistryPullPassword,
+	} {
+		if v != nil && *v != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func ReadK3sCloudrunTemplateConfig(config *api.Config) (api.Config, error) {
@@ -115,6 +148,11 @@ type K3sCloudrunInput struct {
 	// provisioning side needs it to spell the parent's export names, and the
 	// embedded KubeRunInput has nowhere to put it.
 	K3sClusterResource string `json:"k3sClusterResource" yaml:"k3sClusterResource"`
+
+	// RegistryResource is carried through for the same reason. When set, the inline
+	// registry fields of the embedded KubeRunInput are empty and K3sCloudrun fills
+	// them from the parent stack's outputs before the deploy.
+	RegistryResource string `json:"registryResource,omitempty" yaml:"registryResource,omitempty"`
 }
 
 // ProviderType/ProjectIdValue/CredentialsValue are re-declared on the input rather
@@ -175,5 +213,6 @@ func ToK3sCloudrunConfig(tpl any, composeCfg compose.Config, stackCfg *api.Stack
 	return &K3sCloudrunInput{
 		KubeRunInput:       *kubeRunInput,
 		K3sClusterResource: templateCfg.K3sClusterResource,
+		RegistryResource:   templateCfg.RegistryResource,
 	}, nil
 }

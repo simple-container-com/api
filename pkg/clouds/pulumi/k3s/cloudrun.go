@@ -13,6 +13,7 @@ import (
 	sdk "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 
 	"github.com/simple-container-com/api/pkg/api"
+	"github.com/simple-container-com/api/pkg/clouds/docker"
 	cfgK3s "github.com/simple-container-com/api/pkg/clouds/k3s"
 	pApi "github.com/simple-container-com/api/pkg/clouds/pulumi/api"
 	pulumiKubernetes "github.com/simple-container-com/api/pkg/clouds/pulumi/kubernetes"
@@ -101,6 +102,20 @@ func K3sCloudrun(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, par
 	kubeRunInput := in.KubeRunInput
 	kubeRunInput.Kubeconfig = kubeconfig
 
+	if in.RegistryResource != "" {
+		registryName := input.ToResName(in.RegistryResource)
+		params.Log.Info(ctx.Context(), "Getting registry %q from parent stack %q (%q)", registryName, fullParentReference, suffix)
+		creds, err := readRegistryFromParent(registryName, func(outName string, secret bool) (string, error) {
+			return pApi.GetValueFromStack[string](ctx,
+				fmt.Sprintf("%s%s-%s", registryName, suffix, outName),
+				fullParentReference, outName, secret)
+		})
+		if err != nil {
+			return nil, errors.Wrapf(err, "registry %q for stack %q", in.RegistryResource, stackName)
+		}
+		kubeRunInput.RegistryCredentials = creds
+	}
+
 	params.Log.Info(ctx.Context(), "Deploying stack %q in %q onto k3s cluster %q", stackName, environment, clusterName)
 	return pulumiKubernetes.KubeRunWithProvider(ctx, stack, input, params, &kubeRunInput, pulumiKubernetes.KubeRunOpts{
 		// Must be said explicitly. KubeRun's default asks the parent for
@@ -122,4 +137,70 @@ func K3sCloudrun(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, par
 		// KubeRunOpts.IngressIPsExport).
 		IngressIPsExport: pulumiKubernetes.ToIngressIpsExport(clusterName),
 	})
+}
+
+// readRegistryFromParent assembles the registry credentials a parent stack's
+// container-registry resource published. read is GetValueFromStack with its stack
+// reference bound; it is a parameter so the rules below are testable without a
+// Pulumi engine.
+//
+// GetValueFromStack returns the zero value and NO error for an output that does not
+// exist, so every emptiness check here is the only thing standing between a
+// misspelled or not-yet-provisioned registry and an image tagged "/app:latest".
+func readRegistryFromParent(registryName string, read func(outName string, secret bool) (string, error)) (docker.RegistryCredentials, error) {
+	var creds docker.RegistryCredentials
+
+	get := func(outName string, secret bool) (string, error) {
+		v, err := read(outName, secret)
+		if err != nil {
+			return "", errors.Wrapf(err, "failed to read output %q", outName)
+		}
+		return v, nil
+	}
+
+	urlOut := pulumiKubernetes.ToRegistryUrlExport(registryName)
+	url, err := get(urlOut, false)
+	if err != nil {
+		return creds, err
+	}
+	if url == "" {
+		return creds, errors.Errorf("output %q is empty in the parent stack: either `registryResource` is named differently from the registry resource, or the registry's provider does not export it (see the registry output contract in pkg/clouds/pulumi/kubernetes/names.go), or it has not been provisioned yet", urlOut)
+	}
+	creds.DockerRegistryURL = &url
+
+	// Credentials are optional as a pair, the way RegistryRequiresAuth reads them: a
+	// registry that needs none exports neither. One without the other is a provider
+	// bug, reported here instead of as a 401 at image-pull time.
+	pushUser, pushPass, err := readPair(get, pulumiKubernetes.ToRegistryUsernameExport(registryName), pulumiKubernetes.ToRegistryPasswordExport(registryName))
+	if err != nil {
+		return creds, err
+	}
+	creds.DockerRegistryUsername, creds.DockerRegistryPassword = pushUser, pushPass
+
+	pullUser, pullPass, err := readPair(get, pulumiKubernetes.ToRegistryPullUsernameExport(registryName), pulumiKubernetes.ToRegistryPullPasswordExport(registryName))
+	if err != nil {
+		return creds, err
+	}
+	creds.DockerRegistryPullUsername, creds.DockerRegistryPullPassword = pullUser, pullPass
+
+	return creds, nil
+}
+
+// readPair reads a username (plain) and password (secret) output. Both or neither.
+func readPair(get func(string, bool) (string, error), userOut, passOut string) (*string, *string, error) {
+	user, err := get(userOut, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	pass, err := get(passOut, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	switch {
+	case user == "" && pass == "":
+		return nil, nil, nil
+	case user == "" || pass == "":
+		return nil, nil, errors.Errorf("outputs %q and %q must be exported together: one is set and the other is empty", userOut, passOut)
+	}
+	return &user, &pass, nil
 }

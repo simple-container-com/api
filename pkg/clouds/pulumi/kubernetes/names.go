@@ -25,3 +25,34 @@ import (
 func ToKubeconfigExport(clusterName string) string {
 	return fmt.Sprintf("%s-kubeconfig", clusterName)
 }
+
+// The stack outputs a container-registry resource publishes for a consumer that
+// references it by name (k3s-cloudrun's `registryResource`). Provider-neutral on
+// purpose: the template is in core and must not know which cloud made the registry,
+// so a plugin that wants to be referenceable exports these names under its resource's
+// ToResName spelling, the way gcp-artifact-registry exports `<name>-url`.
+//
+// URL, username and password are the push credentials; the pull pair is optional and
+// only needed when the cluster should pull with a narrower identity than CI pushes
+// with. Password exports must be written as secrets and are read back as secrets.
+
+// ToRegistryUrlExport is the registry host (or host/path) images are tagged under.
+func ToRegistryUrlExport(registryName string) string {
+	return fmt.Sprintf("%s-registry-url", registryName)
+}
+
+func ToRegistryUsernameExport(registryName string) string {
+	return fmt.Sprintf("%s-registry-username", registryName)
+}
+
+func ToRegistryPasswordExport(registryName string) string {
+	return fmt.Sprintf("%s-registry-password", registryName)
+}
+
+func ToRegistryPullUsernameExport(registryName string) string {
+	return fmt.Sprintf("%s-registry-pull-username", registryName)
+}
+
+func ToRegistryPullPasswordExport(registryName string) string {
+	return fmt.Sprintf("%s-registry-pull-password", registryName)
+}
