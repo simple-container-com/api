@@ -43,9 +43,43 @@ func TestK3sCloudrunTemplateValidate(t *testing.T) {
 			wantErr: "`k3sClusterResource` must be specified",
 		},
 		{
+			name: "registry resource alone is valid",
+			tpl:  K3sCloudrunTemplate{K3sClusterResource: "ru-cluster", RegistryResource: "ru-registry"},
+		},
+		{
+			// Two sources for one value: refused rather than resolved by a precedence
+			// rule the operator would have to know.
+			name: "registry resource with an inline URL",
+			tpl: K3sCloudrunTemplate{
+				K3sClusterResource:  "ru-cluster",
+				RegistryResource:    "ru-registry",
+				RegistryCredentials: docker.RegistryCredentials{DockerRegistryURL: lo.ToPtr("registry.example.ru/forge")},
+			},
+			wantErr: "mutually exclusive",
+		},
+		{
+			name: "registry resource with an inline pull credential",
+			tpl: K3sCloudrunTemplate{
+				K3sClusterResource: "ru-cluster",
+				RegistryResource:   "ru-registry",
+				RegistryCredentials: docker.RegistryCredentials{
+					DockerRegistryPullUsername: lo.ToPtr("puller"),
+				},
+			},
+			wantErr: "mutually exclusive",
+		},
+		{
+			name: "registry resource with empty inline fields is fine",
+			tpl: K3sCloudrunTemplate{
+				K3sClusterResource:  "ru-cluster",
+				RegistryResource:    "ru-registry",
+				RegistryCredentials: docker.RegistryCredentials{DockerRegistryURL: lo.ToPtr("")},
+			},
+		},
+		{
 			name:    "no registry",
 			tpl:     K3sCloudrunTemplate{K3sClusterResource: "ru-cluster"},
-			wantErr: "`dockerRegistryURL` must be specified",
+			wantErr: "either `registryResource` or `dockerRegistryURL` must be specified",
 		},
 		{
 			name: "empty registry is the same as none",
@@ -53,7 +87,7 @@ func TestK3sCloudrunTemplateValidate(t *testing.T) {
 				K3sClusterResource:  "ru-cluster",
 				RegistryCredentials: docker.RegistryCredentials{DockerRegistryURL: lo.ToPtr("")},
 			},
-			wantErr: "`dockerRegistryURL` must be specified",
+			wantErr: "either `registryResource` or `dockerRegistryURL` must be specified",
 		},
 		{
 			// Both spellings of the same switch, disagreeing. Refused here rather
@@ -212,4 +246,20 @@ func TestToK3sCloudrunConfigRefusesABadTemplate(t *testing.T) {
 	_, err = ToK3sCloudrunConfig(&K3sClusterConfig{}, compose.Config{}, &api.StackConfigCompose{})
 	Expect(err).NotTo(BeNil())
 	Expect(err.Error()).To(ContainSubstring("*k3s.K3sClusterConfig"))
+}
+
+func TestToK3sCloudrunConfigCarriesTheRegistryResource(t *testing.T) {
+	RegisterTestingT(t)
+
+	out, err := ToK3sCloudrunConfig(
+		&K3sCloudrunTemplate{K3sClusterResource: "ru-cluster", RegistryResource: "ru-registry"},
+		compose.Config{Project: &types.Project{Services: types.Services{{Name: "app", Image: "x"}}}},
+		&api.StackConfigCompose{Runs: []string{"app"}},
+	)
+	Expect(err).ToNot(HaveOccurred())
+	in, ok := out.(*K3sCloudrunInput)
+	Expect(ok).To(BeTrue())
+	Expect(in.RegistryResource).To(Equal("ru-registry"))
+	// Filled in at deploy time from the parent stack, not here.
+	Expect(in.DockerRegistryURL).To(BeNil())
 }

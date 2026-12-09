@@ -39,6 +39,13 @@ templates:
       dockerRegistryURL: registry.example.ru/mycompany
       dockerRegistryUsername: ${secret:RU_REGISTRY_USERNAME}
       dockerRegistryPassword: ${secret:RU_REGISTRY_PASSWORD}
+      # Alternative to the three `dockerRegistry*` lines above (mutually exclusive with
+      # them): name a container-registry resource of this parent stack and its URL and
+      # credentials are read from the stack's outputs, the way `gcp-gke-autopilot` reads
+      # `artifactRegistryResource`. The resource's plugin must export the registry
+      # contract (`<name>-registry-url`, `-registry-username`, `-registry-password`, and
+      # optionally `-registry-pull-username` / `-registry-pull-password`).
+      # registryResource: ru-registry
       # Optional, but recommended: a second, read-only account for the cluster. Without
       # these two, the cluster's imagePullSecret carries the push credential above, so
       # anyone who can read secrets in the namespace can push to the registry. Both must

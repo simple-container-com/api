@@ -40,6 +40,9 @@
       "originTls": {
         "type": "boolean"
       },
+      "registryResource": {
+        "type": "string"
+      },
       "useSSL": {
         "type": "boolean"
       }
