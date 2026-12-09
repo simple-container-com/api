@@ -448,6 +448,8 @@ jobs:
       - name: test
         run: |
           go test -tags integration -count=1 ./pkg/clouds/pulumi/docker/...
+          # Runs the real PSQL_DB_INIT_SH against a throwaway postgres container.
+          go test -tags integration -count=1 ./pkg/clouds/pulumi/db/...
           go test -tags integration -count=1 -timeout 30m -run '^TestEngine' ./pkg/clouds/pulumi/
 
   finalize:
