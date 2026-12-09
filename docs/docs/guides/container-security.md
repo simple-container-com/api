@@ -112,6 +112,8 @@ sc image verify --image myapp@sha256:... --public-key cosign.pub
 
 Generate Software Bill of Materials:
 
+For a digest reference (`image@sha256:...`), syft reads the image from the local Docker daemon when it holds that digest, for example right after a build and push on the same runner, so the image is not downloaded again. The daemon is reached through the Engine API on `DOCKER_HOST` when it is a `unix://` socket, or on the default socket when it is unset. A remote daemon, a tag reference, or an image the daemon does not hold is read from the registry, and a failed local export retries from the registry.
+
 ```bash
 # Generate CycloneDX JSON SBOM
 sc sbom generate --image myapp@sha256:... --format cyclonedx-json --output sbom.json

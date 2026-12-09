@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -43,19 +44,18 @@ func (g *SyftGenerator) Generate(ctx context.Context, image string, format Forma
 	timeoutCtx, cancel := context.WithTimeout(ctx, g.Timeout)
 	defer cancel()
 
-	args := []string{
-		g.source(timeoutCtx, image),
-		"-o", string(format),
+	src := g.source(timeoutCtx, image)
+	stdout, stderr, err := runSyft(timeoutCtx, src, format)
+	if err != nil && strings.HasPrefix(src, "docker:") && timeoutCtx.Err() == nil {
+		// The daemon held the image but could not export it (an authz
+		// plugin, a full disk): the registry still serves the same digest.
+		localErr := fmt.Errorf("%w (stderr: %s)", err, stderr.String())
+		stdout, stderr, err = runSyft(timeoutCtx, "registry:"+image, format)
+		if err != nil {
+			return nil, fmt.Errorf("syft command failed from the local daemon (%v) and from the registry: %w (stderr: %s)", localErr, err, stderr.String())
+		}
 	}
-
-	cmd := exec.CommandContext(timeoutCtx, "syft", args...)
-
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	// Execute syft
-	if err := cmd.Run(); err != nil {
+	if err != nil {
 		return nil, fmt.Errorf("syft command failed: %w (stderr: %s)", err, stderr.String())
 	}
 
@@ -89,6 +89,16 @@ func (g *SyftGenerator) Generate(ctx context.Context, image string, format Forma
 	return NewSBOM(format, content, imageDigest, metadata), nil
 }
 
+// runSyft runs syft against one source with fresh output buffers.
+func runSyft(ctx context.Context, src string, format Format) (bytes.Buffer, bytes.Buffer, error) {
+	var stdout, stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "syft", src, "-o", string(format))
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	return stdout, stderr, err
+}
+
 // source picks where syft reads the image from. A digest reference the local
 // Docker daemon already holds (the image was just built and pushed from this
 // machine) is read from the daemon: the digest pins the content, so the SBOM
@@ -108,15 +118,32 @@ func (g *SyftGenerator) inLocalDaemon(ctx context.Context, image string) bool {
 	return daemonHasImage(ctx, image)
 }
 
+// localDockerHost limits the probe to a daemon on this machine: unset
+// DOCKER_HOST (the default socket) or a unix socket. A remote daemon over
+// tcp or ssh needs TLS or dialer setup the plain client does not do, and
+// reading a just-built image back from a remote host saves nothing.
+func localDockerHost(host string) bool {
+	return host == "" || strings.HasPrefix(host, "unix://")
+}
+
+// daemonProbeTimeout bounds the daemon lookup so a wedged or unreachable
+// daemon costs seconds, not the whole SBOM timeout, before falling back.
+var daemonProbeTimeout = 5 * time.Second
+
 // daemonHasImage asks the Docker Engine API, not the docker CLI: the GitHub
 // action image ships no docker binary, so a CLI probe always failed there and
 // every SBOM pulled the whole image back from the registry.
 func daemonHasImage(ctx context.Context, image string) bool {
+	if !localDockerHost(os.Getenv("DOCKER_HOST")) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, daemonProbeTimeout)
+	defer cancel()
 	cli, err := client.New(client.FromEnv)
 	if err != nil {
 		return false
 	}
-	defer cli.Close()
+	defer func() { _ = cli.Close() }()
 	_, err = cli.ImageInspect(ctx, image)
 	return err == nil
 }
