@@ -39,6 +39,12 @@ templates:
       dockerRegistryURL: registry.example.ru/mycompany
       dockerRegistryUsername: ${secret:RU_REGISTRY_USERNAME}
       dockerRegistryPassword: ${secret:RU_REGISTRY_PASSWORD}
+      # Optional, but recommended: a second, read-only account for the cluster. Without
+      # these two, the cluster's imagePullSecret carries the push credential above, so
+      # anyone who can read secrets in the namespace can push to the registry. Both must
+      # be set; a lone one is ignored.
+      # dockerRegistryPullUsername: ${secret:RU_REGISTRY_PULL_USERNAME}
+      # dockerRegistryPullPassword: ${secret:RU_REGISTRY_PULL_PASSWORD}
       # Optional. Whether connections from CLIENTS are HTTPS, whoever terminated them.
       # It adds `import hsts` to the generated site entry and hands Caddy the
       # HTTP→HTTPS redirect. `clientTls: false` is the honest setting while you are
