@@ -73,7 +73,12 @@ func ensureReady(ctx *sdk.Context, input api.ResourceInput, cfg *vm.VmConfig, h 
 		// element that moves. This is a read-only command — it asserts preconditions
 		// and creates two directories idempotently — so running it on every deploy
 		// costs one SSH round-trip and is the whole point (nonce.go).
-		Triggers: TriggersForRead(
+		//
+		// The per-run value rides in Stdin and not in the triggers (PerRunStdin): a
+		// trigger is replaceOnChanges, so a nonce there replaced this gate, and the
+		// install of every k3s node DependsOn it, on every provision.
+		Stdin: PerRunStdin(),
+		Triggers: TriggersForChange(
 			h.Address,
 			sdk.String(h.User),
 			sdk.Int(h.Port),

@@ -114,3 +114,33 @@ func withNonce(base []sdk.Input) sdk.Array {
 	out = append(out, base...)
 	return append(out, sdk.String(runNonce))
 }
+
+// PerRunStdin is the third way to make a command run once per deploy, and the only one
+// that does not replace it.
+//
+// The nonce in `triggers` (TriggersForRead and TriggersForGuardedChange) works, and it
+// costs a replacement: pulumi-command marks `triggers[*]` replaceOnChanges, so a
+// per-run value there is a `replace` on every provision. That is invisible when the
+// command is a leaf, and a cascade when it is not — the kubeconfig read replaced means
+// every kubernetes provider configured from its stdout is re-resolved, and the
+// operator charts under it are re-diffed against a cluster that did not change. A
+// provision that changed nothing reported nine replacements and a re-created
+// PriorityClass (live, 2026-12-11).
+//
+// `stdin` is not replaceOnChanges. A different stdin is an in-place update, and an
+// update runs the command's Update script — which every command here already sets to
+// the same value as Create. So the check re-runs, nothing is deleted or recreated,
+// and the resources that depend on it see an update with an unchanged output.
+//
+// It is only usable by a command that reads nothing from its stdin, and for that
+// reason it is a separate helper and not a change to TriggersForRead: a command that
+// already feeds a file or a secret through stdin (the acme store identity, the ingress
+// env file) has no free channel and keeps the nonce in its triggers. The trigger set of
+// a command that uses this should be TriggersForChange — adding the nonce there as
+// well would put the replacement back.
+//
+// A run stamp is not a secret, and stdin is logged by neither the engine nor the
+// provider.
+func PerRunStdin() sdk.StringPtrInput {
+	return sdk.StringPtr(runNonce)
+}

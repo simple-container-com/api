@@ -230,7 +230,11 @@ func K3sCluster(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, para
 		// below to fail the provision with no way to repair it but editing the
 		// config. Live-caught 2026-10-18, against a node stopped out of band: install
 		// skipped, "no k3s node became Ready within 300s".
-		Triggers:               pulumiVm.TriggersForGuardedChange(installScript, host.Address),
+		// Per-run through stdin, not through the triggers: see PerRunStdin. A nonce
+		// in the triggers replaced this command, and everything that depends on it,
+		// on every provision.
+		Stdin:                  pulumiVm.PerRunStdin(),
+		Triggers:               pulumiVm.TriggersForChange(installScript, host.Address),
 		Logging:                remote.LoggingNone.ToLoggingPtrOutput(),
 		AddPreviousOutputInEnv: sdk.Bool(false),
 	}, sdk.DependsOn([]sdk.Resource{vmOut.Ready[0]}))
@@ -270,7 +274,8 @@ func K3sCluster(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, para
 		// "the node is Ready" an answer out of the checkpoint from the second deploy
 		// of a cluster onwards — including for the deploys that go on to schedule
 		// workloads on it (pkg/clouds/pulumi/vm/nonce.go).
-		Triggers:               pulumiVm.TriggersForRead(installScript, sdk.String(readyScript)),
+		Stdin:                  pulumiVm.PerRunStdin(),
+		Triggers:               pulumiVm.TriggersForChange(installScript, sdk.String(readyScript)),
 		Logging:                remote.LoggingNone.ToLoggingPtrOutput(),
 		AddPreviousOutputInEnv: sdk.Bool(false),
 	}, sdk.DependsOn(append([]sdk.Resource{install}, joined...)))
@@ -292,7 +297,8 @@ func K3sCluster(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, para
 			// kubeconfig that no longer authenticates, from a deploy that reported
 			// success. Re-reading costs one SSH round-trip; an unchanged file yields an
 			// unchanged output, so nothing downstream churns for it.
-			Triggers:               pulumiVm.TriggersForRead(installScript, kubeconfigScript),
+			Stdin:                  pulumiVm.PerRunStdin(),
+			Triggers:               pulumiVm.TriggersForChange(installScript, kubeconfigScript),
 			Logging:                remote.LoggingNone.ToLoggingPtrOutput(),
 			AddPreviousOutputInEnv: sdk.Bool(false),
 		},
@@ -528,7 +534,8 @@ func readJoinToken(ctx *sdk.Context, input api.ResourceInput, a joinArgs) (sdk.S
 			// A read, so it takes the per-run nonce. Without it the token is answered out
 			// of the checkpoint forever, and a control plane that was reinstalled — which
 			// mints a new one — would have every join authenticate with the old value.
-			Triggers:               pulumiVm.TriggersForRead(a.firstScript, sdk.String(script)),
+			Stdin:                  pulumiVm.PerRunStdin(),
+			Triggers:               pulumiVm.TriggersForChange(a.firstScript, sdk.String(script)),
 			Logging:                remote.LoggingNone.ToLoggingPtrOutput(),
 			AddPreviousOutputInEnv: sdk.Bool(false),
 		},
@@ -590,7 +597,8 @@ func installNode(
 			// control plane's own script covers every input that changes what gets
 			// installed, and a token rotation already reinstalls the control plane
 			// this depends on.
-			Triggers:               pulumiVm.TriggersForGuardedChange(nodeArgs, a.firstScript, host.Address),
+			Stdin:                  pulumiVm.PerRunStdin(),
+			Triggers:               pulumiVm.TriggersForChange(nodeArgs, a.firstScript, host.Address),
 			Logging:                remote.LoggingNone.ToLoggingPtrOutput(),
 			AddPreviousOutputInEnv: sdk.Bool(false),
 		}, sdk.DependsOn(deps))

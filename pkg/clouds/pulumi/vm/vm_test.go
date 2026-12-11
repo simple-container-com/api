@@ -412,9 +412,15 @@ func TestVm_CommandHasSafeDefaults(t *testing.T) {
 	triggers, _ := unwrapSecret(inputs["triggers"])
 	Expect(triggers.IsArray()).To(BeTrue(), "the readiness command has no Triggers")
 	Expect(triggers.ArrayValue()).ToNot(BeEmpty())
-	Expect(triggers.String()).To(ContainSubstring(runNonce),
-		"the readiness gate is not triggered per run, so after the first deploy of a stack it "+
+	// The per-run value is in stdin, not in the triggers: `triggers[*]` is
+	// replaceOnChanges, so a nonce there replaced the gate (and everything gated on
+	// it) on every provision. A changed stdin is an in-place update that re-runs it.
+	stdin, _ := unwrapSecret(inputs["stdin"])
+	Expect(stdin.StringValue()).To(Equal(runNonce),
+		"the readiness gate is not run per provision, so after the first deploy of a stack it "+
 			"reports ready without asking the host")
+	Expect(triggers.String()).ToNot(ContainSubstring(runNonce),
+		"the readiness gate carries the nonce in its triggers, which replaces it on every provision")
 
 	// Update, same value as Create. Without it a trigger change is a REPLACEMENT,
 	// and with a per-run nonce above that means replacing this resource on every

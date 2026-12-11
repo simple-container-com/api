@@ -40,3 +40,12 @@ func TestTriggerHelpers(t *testing.T) {
 	Expect(RunNonce()).To(Equal(RunNonce()))
 	Expect(RunNonce()).ToNot(BeEmpty())
 }
+
+// PerRunStdin is what makes a command re-run without being replaced: the value moves
+// per process, and it must never also be in the command's triggers.
+func TestPerRunStdin(t *testing.T) {
+	RegisterTestingT(t)
+
+	Expect(PerRunStdin()).To(Equal(sdk.StringPtr(RunNonce())))
+	Expect(TriggersForChange(sdk.String("x"))).ToNot(ContainElement(sdk.String(RunNonce())))
+}

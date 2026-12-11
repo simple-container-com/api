@@ -151,9 +151,17 @@ func TestK3sCluster_EveryCommandRunsEveryProvision(t *testing.T) {
 		"kubeconfig": "reads only, and its stdout IS the exported credential",
 	} {
 		Expect(cmds).To(HaveKey(name))
+		// The per-run value is in stdin, NOT in the triggers: pulumi-command marks
+		// `triggers[*]` replaceOnChanges, so a nonce there is a replacement of the
+		// command (and a cascade through everything depending on it) on every
+		// provision — a repeat provision must be a no-op. A changed stdin is an
+		// in-place update, which runs the Update script.
+		stdin, _ := unwrapSecret(cmds[name]["stdin"])
+		Expect(stdin.StringValue()).To(Equal(pulumiVm.RunNonce()),
+			"%q does not re-run per provision, and it has to — %s", name, why)
 		triggers, _ := unwrapSecret(cmds[name]["triggers"])
-		Expect(triggers.String()).To(ContainSubstring(pulumiVm.RunNonce()),
-			"%q is not triggered per run, and it has to be — %s", name, why)
+		Expect(triggers.String()).ToNot(ContainSubstring(pulumiVm.RunNonce()),
+			"%q carries the per-run nonce in its triggers, which replaces it on every provision", name)
 
 		// A per-run trigger with no Update is a replacement on every provision, and
 		// pulumi-command performs a replacement as delete-then-create. On the
