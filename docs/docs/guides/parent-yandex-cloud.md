@@ -44,10 +44,15 @@ CNAME in the **Cloud DNS** zone you own.
   (`yc iam access-key create --service-account-id ...`). The service-account key
   authenticates every YC gRPC call; the static key pair signs the Object Storage
   and Container Registry API calls that use the S3 wire protocol.
-- A **Pulumi state bucket** created by hand — `yc storage bucket create --name
-  <name>`. The `yc-object-storage` state backend has no `ProvisionFunc` registered
-  and a self-provisioning state backend is chicken-and-egg anyway; SC references
-  the bucket with `provision: false`.
+- A **Pulumi state bucket**, either created by SC or by hand:
+  - **Automatic (recommended)** — set `provision: true` on the `yc-object-storage`
+    state backend. The plugin's `InitStateStore` RPC creates the bucket before Pulumi
+    opens the backend, with versioning enabled. The bucket is not a Pulumi resource
+    (it cannot live in the state it holds), so it is created over the S3 API with the
+    static key pair, and the service account needs `storage.editor` on the folder.
+    An existing bucket is reused untouched; IAM grants take tens of seconds to
+    propagate, so a refused first attempt is retried.
+  - **By hand** — `yc storage bucket create --name <name>`, then `provision: false`.
 
 ---
 
@@ -157,14 +162,14 @@ plugins:
 provisioner:
   type: pulumi
   config:
-    # Pulumi state in a YC Object Storage bucket you created by hand.
-    # `provision: false` is required — see Prerequisites.
+    # Pulumi state in a YC Object Storage bucket. `provision: true` creates the
+    # bucket if absent (idempotent, versioning on) — see Prerequisites.
     state-storage:
       type: yc-object-storage
       config:
         credentials: "${auth:yc}"
         bucketName: myproject-sc-yc-state
-        provision: false
+        provision: true
     # `yc-kms` has no ProvisionFunc registered in the current build, so
     # `passphrase` is the practical choice for the initial deploy.
     secrets-provider:
@@ -505,7 +510,9 @@ Container Registry and the bucket declared under the parent.
 - The **adopted certificate** referenced by `certificateId`. It is a plain
   string argument on the API Gateway, not a Pulumi resource, so destroy
   leaves it in place.
-- The **Pulumi state bucket** (`provision: false`).
+- The **Pulumi state bucket**. It is never a resource in the state it holds, so
+  `sc destroy` leaves it alone whether SC created it (`provision: true`) or the
+  operator did (`provision: false`).
 
 **Known destroy hazard**: a `ContainerRegistry` with images still pushed
 into it refuses to delete (`Registry ... is not empty, you must delete
