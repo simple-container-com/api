@@ -346,7 +346,11 @@ func UninstallScript(unit string) string {
 func TokenReadScript() string {
 	return strings.Join([]string{
 		`set -eu`,
-		fmt.Sprintf(`test -f %[1]s || { echo "%[1]s does not exist: this host is not a k3s server" >&2; exit 1; }`,
+		// `sudo test`, not `test`: /var/lib/rancher/k3s/server is 0700 root, so for a
+		// non-root SSH user a plain `test -f` is false for a file that exists, and a
+		// healthy server is reported as "not a k3s server". The `cat` below already
+		// needed sudo; the existence check has to look through the same door.
+		fmt.Sprintf(`sudo test -f %[1]s || { echo "%[1]s does not exist: this host is not a k3s server" >&2; exit 1; }`,
 			ServerTokenPath),
 		fmt.Sprintf(`TOKEN=$(sudo cat %s)`, ServerTokenPath),
 		`[ -n "$TOKEN" ] || { echo "the k3s join token file is empty" >&2; exit 1; }`,
