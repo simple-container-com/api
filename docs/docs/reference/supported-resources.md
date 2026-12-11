@@ -2494,7 +2494,17 @@ resources:
             pg_hba:                                     # PostgreSQL HBA entries (optional)
               - "host all all 0.0.0.0/0 md5"
             initSQL: "CREATE DATABASE myapp;"          # Initial SQL to run (optional)
+            installOperator: true                       # Install the operator chart (optional, default true)
 ```
+
+**Sharing one cluster between environments.** The operator owns cluster-scoped objects
+(CRDs, ClusterRoles, a PriorityClass), so a second operator release on the same cluster
+collides with the first. Install it once, in the environment that owns the cluster, and set
+`installOperator: false` on the postgres resource of every other environment: it then only
+creates its own `postgresql` cluster in its own `namespace` and reads the root credentials.
+Such an environment can authenticate with a namespaced ServiceAccount kubeconfig (template
+`kubernetes-cloudrun`, `kubeconfig: "${secret:...}"`) instead of cluster-admin; the namespace
+and its Role must exist beforehand, and the operator has to watch that namespace.
 
 #### **MongoDB Operator** (`kubernetes-helm-mongodb-operator`)
 

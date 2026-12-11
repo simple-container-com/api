@@ -52,6 +52,23 @@ type HelmPostgresOperator struct {
 	Version           *string  `json:"version,omitempty" yaml:"version,omitempty"`
 	PgHbaEntries      []string `json:"pg_hba" yaml:"pg_hba"`
 	InitSQL           *string  `json:"initSQL,omitempty" yaml:"initSQL,omitempty"`
+
+	// InstallOperator turns the operator chart off when false: the resource then
+	// only creates the `postgresql` custom resource (and reads its root secret) in
+	// `namespace`, against an operator that something else installed.
+	//
+	// It exists for a cluster shared by several environments. The Zalando operator
+	// owns cluster-scoped objects (CRDs, the `postgres-pod` ClusterRole), so a second
+	// copy in the same cluster collides on them, and a kubeconfig scoped to one
+	// namespace cannot create them at all. Install the operator once, in the
+	// environment that owns the cluster, and let the others set this to false.
+	// Defaults to true.
+	InstallOperator *bool `json:"installOperator,omitempty" yaml:"installOperator,omitempty"`
+}
+
+// ShouldInstallOperator reports whether the operator chart is part of this resource.
+func (c *HelmPostgresOperator) ShouldInstallOperator() bool {
+	return c.InstallOperator == nil || *c.InstallOperator
 }
 
 type HelmRabbitmqOperator struct {

@@ -30,25 +30,33 @@ func HelmPostgresOperator(ctx *sdk.Context, stack api.Stack, input api.ResourceI
 
 	labels, annotations := labelsAnnotations(input, stack)
 
-	cfg, operator, err := deployOperatorChart[*k8s.HelmPostgresOperator](ctx, stack, input, params, deployChartCfg{
-		name:      "postgres-operator",
-		repo:      lo.ToPtr("https://opensource.zalando.com/postgres-operator/charts/postgres-operator"),
-		defaultNS: "operators",
-		values: map[string]any{
-			"configLoadBalancer": map[string]any{
-				"custom_service_annotations": annotations,
-			},
-			"configKubernetes": map[string]any{
-				"custom_pod_annotations": annotations,
-			},
-			"podLabels":      labels,
-			"podAnnotations": annotations,
-		},
-	})
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed to deploy postgres operator chart")
+	cfg, ok := input.Descriptor.Config.Config.(*k8s.HelmPostgresOperator)
+	if !ok {
+		return nil, errors.Errorf("failed to convert postgres operator config for %q", input.Descriptor.Type)
 	}
-	opts = append(opts, sdk.DependsOn([]sdk.Resource{operator}))
+	if cfg.ShouldInstallOperator() {
+		_, operator, err := deployOperatorChart[*k8s.HelmPostgresOperator](ctx, stack, input, params, deployChartCfg{
+			name:      "postgres-operator",
+			repo:      lo.ToPtr("https://opensource.zalando.com/postgres-operator/charts/postgres-operator"),
+			defaultNS: "operators",
+			values: map[string]any{
+				"configLoadBalancer": map[string]any{
+					"custom_service_annotations": annotations,
+				},
+				"configKubernetes": map[string]any{
+					"custom_pod_annotations": annotations,
+				},
+				"podLabels":      labels,
+				"podAnnotations": annotations,
+			},
+		})
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed to deploy postgres operator chart")
+		}
+		opts = append(opts, sdk.DependsOn([]sdk.Resource{operator}))
+	} else {
+		params.Log.Info(ctx.Context(), "installOperator is false: not installing the postgres operator chart for %q", input.Descriptor.Name)
+	}
 
 	rootUser := "root"
 	instanceName := toPostgresInstanceName(input, input.Descriptor.Name)
