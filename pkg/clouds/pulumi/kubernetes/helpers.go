@@ -66,6 +66,18 @@ func ensureNamespace(ctx *sdk.Context, input api.ResourceInput, params pApi.Prov
 	}, opts...)
 }
 
+// operatorNamespaceName is the namespace the operator chart is installed into. It is
+// sanitized because ensureNamespace creates the namespace under its sanitized name:
+// the default `operators--<env>` becomes `operators-<env>` there, and a chart
+// installed into the raw name fails with `namespaces "operators--<env>" not found`.
+func operatorNamespaceName(input api.ResourceInput, defaultNS string, override *string) string {
+	namespace := input.ToResName(lo.If(defaultNS != "", defaultNS).Else("operators"))
+	if override != nil {
+		namespace = lo.FromPtr(override)
+	}
+	return sanitizeK8sName(namespace)
+}
+
 func deployOperatorChart[T k8s.HelmOperatorChart](ctx *sdk.Context, stack api.Stack, input api.ResourceInput, params pApi.ProvisionParams, cfg deployChartCfg) (T, *helmv4.Chart, error) {
 	chartCfg, ok := input.Descriptor.Config.Config.(T)
 	if !ok {
@@ -75,10 +87,7 @@ func deployOperatorChart[T k8s.HelmOperatorChart](ctx *sdk.Context, stack api.St
 	params.Log.Info(ctx.Context(), "Deploying %q helm chart...", cfg.name)
 
 	releaseName := input.ToResName(input.Descriptor.Name)
-	namespace := input.ToResName(lo.If(cfg.defaultNS != "", cfg.defaultNS).Else("operators"))
-	if chartCfg.OperatorNamespace() != nil {
-		namespace = lo.FromPtr(chartCfg.OperatorNamespace())
-	}
+	namespace := operatorNamespaceName(input, cfg.defaultNS, chartCfg.OperatorNamespace())
 
 	opts := []sdk.ResourceOption{sdk.Provider(params.Provider)}
 	ns, err := ensureNamespace(ctx, input, params, namespace)
