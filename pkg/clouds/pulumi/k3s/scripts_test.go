@@ -166,6 +166,17 @@ func TestTokenReadScriptRefusesAnEmptyToken(t *testing.T) {
 	Expect(script).NotTo(ContainSubstring(`echo "$TOKEN"`))
 }
 
+// /var/lib/rancher/k3s/server is 0700 root: a plain `test -f` run as a non-root SSH
+// user is false for a token file that exists, so a healthy server was reported as
+// "not a k3s server" (live-caught on the first multi-server byo provision, 2026-12-11).
+func TestTokenReadScriptChecksExistenceThroughSudo(t *testing.T) {
+	RegisterTestingT(t)
+
+	script := TokenReadScript()
+	Expect(script).To(ContainSubstring("sudo test -f " + ServerTokenPath))
+	Expect(script).NotTo(MatchRegexp(`(?m)^test -f `))
+}
+
 func TestInstallScriptIsIdempotentOnConfigAndNotJustOnVersion(t *testing.T) {
 	RegisterTestingT(t)
 
