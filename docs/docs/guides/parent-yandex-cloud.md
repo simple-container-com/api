@@ -70,25 +70,26 @@ schemaVersion: 1.0
 auth:
   yc:
     type: yc-service-account
-    cloudId: b1g...
-    folderId: b1g...
-    # The full contents of `yc iam key create --output` for the SA that will
-    # provision the stack (folder-admin).
-    serviceAccountKey: |
-      {
-        "id": "...",
-        "service_account_id": "...",
-        "created_at": "...",
-        "key_algorithm": "RSA_2048",
-        "public_key": "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n",
-        "private_key": "PLEASE DO NOT REMOVE THIS LINE! Yandex.Cloud SA Key ID <...>\n-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
-      }
-    # The static access key pair (from `yc iam access-key create --output`)
-    # signs S3-compatible calls: Object Storage and Container Registry.
-    accessKey: "YCAJE..."
-    secretAccessKey: "..."
-    region: ru-central1
-    zone: ru-central1-a
+    config:
+      cloudId: b1g...
+      folderId: b1g...
+      # The full contents of `yc iam key create --output` for the SA that will
+      # provision the stack (folder-admin).
+      serviceAccountKey: |
+        {
+          "id": "...",
+          "service_account_id": "...",
+          "created_at": "...",
+          "key_algorithm": "RSA_2048",
+          "public_key": "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n",
+          "private_key": "PLEASE DO NOT REMOVE THIS LINE! Yandex.Cloud SA Key ID <...>\n-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+        }
+      # The static access key pair (from `yc iam access-key create --output`)
+      # signs S3-compatible calls: Object Storage and Container Registry.
+      accessKey: "YCAJE..."
+      secretAccessKey: "..."
+      region: ru-central1
+      zone: ru-central1-a
 
 values:
   # Passphrase used by the `passphrase` secrets-provider below to encrypt the
@@ -98,6 +99,9 @@ values:
 
 ### **What This Does**
 
+- **Everything except `type:` goes under `config:`.** Flat fields next to `type:` are
+  silently ignored: `${auth:yc}` then resolves to an empty string and the plugin fails
+  with `requires a static access key pair`.
 - `${auth:yc}` interpolation resolves to the credentials blob above — every
   YC resource that needs to authenticate accepts `credentials: "${auth:yc}"`.
 - **The blob is opaque.** SC resolves `${auth:yc}` into the `Credentials` field
