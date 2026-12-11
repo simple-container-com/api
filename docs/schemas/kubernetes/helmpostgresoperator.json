@@ -12,6 +12,9 @@
       "initSQL": {
         "type": "string"
       },
+      "installOperator": {
+        "type": "boolean"
+      },
       "kubeconfig": {
         "type": "string"
       },

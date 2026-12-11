@@ -158,3 +158,31 @@ func TestReadHelmMongodbOperatorConfig(t *testing.T) {
 	Expect(mdb.Replicas).ToNot(BeNil())
 	Expect(*mdb.Replicas).To(Equal(2))
 }
+
+// TestHelmPostgresOperator_InstallOperator pins that the operator chart is
+// installed unless installOperator is explicitly false, and that the field is read
+// from a client config.
+func TestHelmPostgresOperator_InstallOperator(t *testing.T) {
+	RegisterTestingT(t)
+
+	t.Run("absent means install", func(t *testing.T) {
+		RegisterTestingT(t)
+		cfg, err := ReadHelmPostgresOperatorConfig(&api.Config{Config: map[string]any{"namespace": "db"}})
+		Expect(err).ToNot(HaveOccurred())
+		Expect(cfg.Config.(*HelmPostgresOperator).ShouldInstallOperator()).To(BeTrue())
+	})
+
+	t.Run("false skips the chart", func(t *testing.T) {
+		RegisterTestingT(t)
+		cfg, err := ReadHelmPostgresOperatorConfig(&api.Config{Config: map[string]any{"installOperator": false}})
+		Expect(err).ToNot(HaveOccurred())
+		Expect(cfg.Config.(*HelmPostgresOperator).ShouldInstallOperator()).To(BeFalse())
+	})
+
+	t.Run("true installs", func(t *testing.T) {
+		RegisterTestingT(t)
+		cfg, err := ReadHelmPostgresOperatorConfig(&api.Config{Config: map[string]any{"installOperator": true}})
+		Expect(err).ToNot(HaveOccurred())
+		Expect(cfg.Config.(*HelmPostgresOperator).ShouldInstallOperator()).To(BeTrue())
+	})
+}
