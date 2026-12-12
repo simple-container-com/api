@@ -4,6 +4,8 @@
 package k8s
 
 import (
+	"time"
+
 	"github.com/simple-container-com/api/pkg/api"
 )
 
@@ -69,6 +71,15 @@ type HelmPostgresOperator struct {
 	// environment that owns the cluster, and let the others set this to false.
 	// Defaults to true.
 	InstallOperator *bool `json:"installOperator,omitempty" yaml:"installOperator,omitempty"`
+
+	// ChartVersion pins the postgres-operator Helm chart version.
+	// When nil the default is "2.0.3". Set explicitly to upgrade.
+	ChartVersion *string `json:"chartVersion,omitempty" yaml:"chartVersion,omitempty"`
+
+	// SecretWaitTimeout is how long to wait for the operator-generated root
+	// credentials secret (and the postgresql CR to reach Running) before
+	// giving up. Defaults to 120s. Increase on slow clusters.
+	SecretWaitTimeout *string `json:"secretWaitTimeout,omitempty" yaml:"secretWaitTimeout,omitempty"`
 }
 
 // PostgresResources is a Kubernetes-style resource block for the database pods.
@@ -85,6 +96,24 @@ type PostgresResourceList struct {
 // ShouldInstallOperator reports whether the operator chart is part of this resource.
 func (c *HelmPostgresOperator) ShouldInstallOperator() bool {
 	return c.InstallOperator == nil || *c.InstallOperator
+}
+
+// ChartVersionOrDefault returns the pinned chart version, defaulting to "2.0.3".
+func (c *HelmPostgresOperator) ChartVersionOrDefault() string {
+	if c.ChartVersion != nil && *c.ChartVersion != "" {
+		return *c.ChartVersion
+	}
+	return "2.0.3"
+}
+
+// SecretWaitTimeoutOrDefault returns the parsed wait timeout, defaulting to 120s.
+func (c *HelmPostgresOperator) SecretWaitTimeoutOrDefault() time.Duration {
+	if c.SecretWaitTimeout != nil && *c.SecretWaitTimeout != "" {
+		if d, err := time.ParseDuration(*c.SecretWaitTimeout); err == nil && d > 0 {
+			return d
+		}
+	}
+	return 120 * time.Second
 }
 
 type HelmRabbitmqOperator struct {

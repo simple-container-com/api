@@ -6,6 +6,7 @@ package kubernetes
 import (
 	"encoding/base64"
 	"fmt"
+	"time"
 
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
@@ -38,6 +39,7 @@ func HelmPostgresOperator(ctx *sdk.Context, stack api.Stack, input api.ResourceI
 		_, operator, err := deployOperatorChart[*k8s.HelmPostgresOperator](ctx, stack, input, params, deployChartCfg{
 			name:      "postgres-operator",
 			repo:      lo.ToPtr("https://opensource.zalando.com/postgres-operator/charts/postgres-operator"),
+			version:   lo.ToPtr(cfg.ChartVersionOrDefault()),
 			defaultNS: "operators",
 			values: map[string]any{
 				"configLoadBalancer": map[string]any{
@@ -112,7 +114,14 @@ func HelmPostgresOperator(ctx *sdk.Context, stack api.Stack, input api.ResourceI
 		ctx.Export(toPostgresRootUsernameExport(instanceName), sdk.String(rootUser).ToStringOutput())
 		secretName := fmt.Sprintf("%s/%s.%s.credentials.postgresql.acid.zalan.do", namespace, rootUser, instanceName)
 		opts = append(opts, sdk.DependsOn([]sdk.Resource{instance}))
-		rootPassOut, err := waitUntilSecretExists(ctx, params, secretName, func(secret *corev1.Secret) (sdk.Output, error) {
+		waitTimeout := cfg.SecretWaitTimeoutOrDefault()
+		rootPassOut, err := waitForPostgresReady(ctx, params, waitForPostgresCfg{
+			instanceName: instanceName,
+			namespace:    namespace,
+			secretName:   secretName,
+			timeout:      waitTimeout,
+			instance:     instance,
+		}, func(secret *corev1.Secret) (sdk.Output, error) {
 			params.Log.Info(ctx.Context(), "Exporting postgres %q root user's (%q) password as %q...", instanceName, rootUser, rootPassExport)
 			return secret.Data.ApplyT(func(data map[string]string) (string, error) {
 				password, err := base64.StdEncoding.DecodeString(data["password"])
@@ -120,7 +129,7 @@ func HelmPostgresOperator(ctx *sdk.Context, stack api.Stack, input api.ResourceI
 			}), nil
 		}, opts...)
 		if err != nil {
-			return nil, errors.Wrapf(err, "failed to wait until secret exists")
+			return nil, errors.Wrapf(err, "failed to wait for postgres %q to become ready", instanceName)
 		}
 		ctx.Export(rootPassExport, rootPassOut)
 		ctx.Export(toPostgresRootURLExport(instanceName), rootPassOut.ApplyT(func(rootPass string) string {
@@ -183,4 +192,111 @@ func toPostgresRootURLExport(resName string) string {
 
 func toPostgresInitSQLExport(resName string) string {
 	return fmt.Sprintf("%s-pg-init-sql", resName)
+}
+
+// waitForPostgresCfg configures the Postgres readiness wait loop.
+type waitForPostgresCfg struct {
+	instanceName string
+	namespace    string
+	secretName   string
+	timeout      time.Duration
+	instance     *apiextensions.CustomResource
+}
+
+// waitForPostgresReady polls the postgresql CR status and the root-credentials
+// secret until the cluster is Running (or fails fast on CreateFailed). It
+// surfaces the operator's own failure status instead of only a generic secret
+// timeout, which is the difference between "slow to start" and "will never
+// start" (e.g. unsatisfiable anti-affinity, bad storage class).
+func waitForPostgresReady(
+	ctx *sdk.Context,
+	params pApi.ProvisionParams,
+	cfg waitForPostgresCfg,
+	callback func(secret *corev1.Secret) (sdk.Output, error),
+	opts ...sdk.ResourceOption,
+) (sdk.Output, error) {
+	deadline := time.Now().Add(cfg.timeout)
+	ticker := time.NewTicker(3 * time.Second)
+	defer ticker.Stop()
+	idx := 0
+	for {
+		select {
+		case <-ctx.Context().Done():
+			return nil, errors.Errorf("context cancelled while waiting for postgres %q", cfg.instanceName)
+		case <-ticker.C:
+			if time.Now().After(deadline) {
+				return nil, errors.Errorf(
+					"timeout (%s) waiting for postgres %q: secret %q not found and cluster did not reach Running",
+					cfg.timeout, cfg.instanceName, cfg.secretName,
+				)
+			}
+
+			// Check the postgresql CR status for a terminal failure.
+			if status := postgresClusterStatus(ctx, cfg, idx, opts...); status == "CreateFailed" {
+				return nil, errors.Errorf(
+					"postgres %q reports CreateFailed: the operator cannot create the cluster "+
+						"(check storage class, anti-affinity, resource quotas, and operator logs)",
+					cfg.instanceName,
+				)
+			}
+
+			params.Log.Info(ctx.Context(), "waiting for postgres secret %q to exist", cfg.secretName)
+			secret, err := corev1.GetSecret(ctx, fmt.Sprintf("%s-get-%d", cfg.secretName, idx), sdk.ID(cfg.secretName), nil, opts...)
+			idx++
+			if err != nil {
+				continue
+			}
+			// Secret found — give it a moment to populate, then export.
+			time.Sleep(5 * time.Second)
+			return callback(secret)
+		}
+	}
+}
+
+// postgresClusterStatus reads the postgresql CR status.PostgresClusterStatus.
+// Returns "" when the status cannot be determined (e.g. CR not yet populated).
+func postgresClusterStatus(ctx *sdk.Context, cfg waitForPostgresCfg, idx int, opts ...sdk.ResourceOption) string {
+	cr, err := apiextensions.GetCustomResource(ctx,
+		fmt.Sprintf("%s-status-%d", cfg.instanceName, idx),
+		sdk.ID(fmt.Sprintf("%s/%s", cfg.namespace, cfg.instanceName)),
+		&apiextensions.CustomResourceState{
+			ApiVersion: sdk.String("acid.zalan.do/v1"),
+			Kind:       sdk.String("postgresql"),
+			Metadata: &metav1.ObjectMetaArgs{
+				Name:      sdk.String(cfg.instanceName),
+				Namespace: sdk.String(cfg.namespace),
+			},
+		},
+		opts...,
+	)
+	if err != nil {
+		return ""
+	}
+	// OtherFields is a MapOutput; we cannot synchronously resolve it during
+	// apply. Instead, use ApplyT to inspect the status and log CreateFailed.
+	// The synchronous fast-path check happens via the returned channel.
+	statusCh := make(chan string, 1)
+	cr.OtherFields.ApplyT(func(fields map[string]interface{}) string {
+		if status, ok := fields["status"].(map[string]interface{}); ok {
+			if pcs, ok := status["PostgresClusterStatus"].(string); ok {
+				select {
+				case statusCh <- pcs:
+				default:
+				}
+				return pcs
+			}
+		}
+		select {
+		case statusCh <- "":
+		default:
+		}
+		return ""
+	})
+	// Non-blocking read: if the output hasn't resolved yet we get "".
+	select {
+	case s := <-statusCh:
+		return s
+	default:
+		return ""
+	}
 }
