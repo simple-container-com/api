@@ -253,8 +253,13 @@ func sortedKeys(m map[string]api.ResourceDescriptor) []string {
 // operator never typed; silently overwriting a line they did type would
 // make the config file stop describing the deployment.
 //
-// Refuses an injected name outside the `SC_` namespace (D8), naming the
-// resource that published it. Returns the error rather than logging:
+// Refuses an injected name outside the `SC_` namespace (D8) when the
+// publisher is an SC Component (or its type is unknown), naming the
+// resource that published it. Database / storage siblings are exempt:
+// their env contract (`POSTGRES_*`, `PG*`) is the one every consumer of
+// that resource already receives, and a component such as sc-backup
+// needs exactly those values to reach the database. Returns the error
+// rather than logging:
 // a plugin shadowing an application's env var is a contract violation
 // by the plugin, and the operator who must report it needs it to fail
 // where it happened.
@@ -270,7 +275,7 @@ func mergeConsumerEnvIntoComponentRaw(merged map[string]any, consumer pApi.Compu
 		{key: "secrets", vars: consumer.SecretEnvVariables()},
 	} {
 		for _, v := range spec.vars {
-			if !scInjectedEnvNamePattern.MatchString(v.Name) {
+			if !scInjectedEnvNamePattern.MatchString(v.Name) && !publishesOwnEnvContract(v) {
 				return errors.Errorf(
 					"resource %q (type %q) tried to inject env variable %q into a consumer, "+
 						"but SC only injects names matching %s. An unprefixed name would shadow "+
@@ -291,6 +296,14 @@ func mergeConsumerEnvIntoComponentRaw(merged map[string]any, consumer pApi.Compu
 		}
 	}
 	return nil
+}
+
+// publishesOwnEnvContract reports whether the variable comes from a
+// sibling that is a regular (non-Component) resource type, whose
+// unprefixed env names are its documented contract rather than a plugin
+// shadowing an application variable.
+func publishesOwnEnvContract(v pApi.ComputeEnvVariable) bool {
+	return v.ResourceType != "" && !pApi.IsComponentResourceType(v.ResourceType)
 }
 
 // refuseUnresolvedUsesPlaceholders refuses a `${resource:<used>.<key>}`
