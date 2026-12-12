@@ -31,3 +31,27 @@ func TestComponentTemplateDeps_OrdersComponentAfterCluster(t *testing.T) {
 		t.Fatalf("order = %v", order)
 	}
 }
+
+func TestComponentTemplateDeps_OrdersComponentAfterRegistry(t *testing.T) {
+	stack := api.Stack{Server: api.ServerDescriptor{Templates: map[string]api.StackDescriptor{
+		"k3s-run": {Type: cfgK3s.TemplateTypeK3sCloudrun, Config: api.Config{Config: &cfgK3s.K3sCloudrunTemplate{
+			K3sClusterResource: "cluster", RegistryResource: "zz-registry"}}},
+	}}}
+	resources := map[string]api.ResourceDescriptor{
+		"aa-notifier": {Type: "sc-notifier", Config: api.Config{Config: &api.PluginFieldConfig{Raw: map[string]any{"deployTo": "k3s-run"}}}},
+		"cluster":     {Type: "k3s-cluster", Config: api.Config{Config: &api.PluginFieldConfig{Raw: map[string]any{}}}},
+		"zz-registry": {Type: "yc-container-registry", Config: api.Config{Config: &api.PluginFieldConfig{Raw: map[string]any{}}}},
+	}
+	deps := componentTemplateDeps(stack, resources)
+	order, err := resourceProvisionOrderWith(resources, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos := map[string]int{}
+	for i, n := range order {
+		pos[n] = i
+	}
+	if pos["zz-registry"] > pos["aa-notifier"] || pos["cluster"] > pos["aa-notifier"] {
+		t.Fatalf("order = %v", order)
+	}
+}

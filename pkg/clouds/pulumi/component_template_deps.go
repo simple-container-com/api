@@ -30,8 +30,14 @@ func componentTemplateDeps(stack api.Stack, resources map[string]api.ResourceDes
 		if !ok {
 			continue
 		}
-		if k3sTpl, ok := tpl.Config.Config.(*cfgK3s.K3sCloudrunTemplate); ok && k3sTpl.K3sClusterResource != "" {
-			out[name] = append(out[name], k3sTpl.K3sClusterResource)
+		if k3sTpl, ok := tpl.Config.Config.(*cfgK3s.K3sCloudrunTemplate); ok {
+			if k3sTpl.K3sClusterResource != "" {
+				out[name] = append(out[name], k3sTpl.K3sClusterResource)
+			}
+			// The registry whose login the Component pulls with must exist first.
+			if k3sTpl.RegistryResource != "" {
+				out[name] = append(out[name], k3sTpl.RegistryResource)
+			}
 		}
 	}
 	return out

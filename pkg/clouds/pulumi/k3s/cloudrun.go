@@ -174,6 +174,13 @@ func k3sCloudrunInStack(ctx *sdk.Context, stack api.Stack, input api.ResourceInp
 	// Left empty on purpose: the in-stack kubeconfig is an Output, and the only
 	// reader of this string is the Caddy patch, which a Component never reaches
 	// (it has no CaddyResource).
+	if in.RegistryResource != "" {
+		creds, err := readRegistryFromSibling(input.ToResName(in.RegistryResource), in.RegistryResource, params.ResourceOutputs)
+		if err != nil {
+			return nil, errors.Wrapf(err, "registry %q for component %q", in.RegistryResource, input.Descriptor.Name)
+		}
+		kubeRunInput.RegistryCredentials = creds
+	}
 	params.Log.Info(ctx.Context(), "Deploying component %q onto k3s cluster %q of this stack", input.Descriptor.Name, in.K3sClusterResource)
 	return pulumiKubernetes.KubeRunWithProvider(ctx, stack, input, params, &kubeRunInput, pulumiKubernetes.ComponentOpts(input, pulumiKubernetes.KubeRunOpts{}))
 }
@@ -242,4 +249,22 @@ func readPair(get func(string, bool) (string, error), userOut, passOut string) (
 		return nil, nil, errors.Errorf("outputs %q and %q must be exported together: one is set and the other is empty", userOut, passOut)
 	}
 	return &user, &pass, nil
+}
+
+// readRegistryFromSibling is readRegistryFromParent for a registry the SAME stack
+// provisions (a Component's template, which has no parent stack to read from). The
+// registry's provider published its login contract on the resource's outputs, under
+// the same names it exports on the stack root; a registry owned by a plugin that
+// predates publishing them reads as "output ... is empty", not as a zero credential.
+func readRegistryFromSibling(registryName, resourceName string, outs map[string]*api.ResourceOutput) (docker.RegistryCredentials, error) {
+	pluginOut, err := api.PluginOutputsOf(outs, resourceName)
+	if err != nil {
+		return docker.RegistryCredentials{}, err
+	}
+	return readRegistryFromParent(registryName, func(outName string, _ bool) (string, error) {
+		if _, found := pluginOut.Lookup(outName); !found {
+			return "", nil
+		}
+		return pluginOut.StringOf(outName)
+	})
 }

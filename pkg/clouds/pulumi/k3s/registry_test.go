@@ -9,6 +9,7 @@ import (
 
 	. "github.com/onsi/gomega"
 
+	"github.com/simple-container-com/api/pkg/api"
 	pulumiKubernetes "github.com/simple-container-com/api/pkg/clouds/pulumi/kubernetes"
 )
 
@@ -103,4 +104,44 @@ func TestRegistryExportNamesArePinned(t *testing.T) {
 	Expect(pulumiKubernetes.ToRegistryPasswordExport("r--prod")).To(Equal("r--prod-registry-password"))
 	Expect(pulumiKubernetes.ToRegistryPullUsernameExport("r--prod")).To(Equal("r--prod-registry-pull-username"))
 	Expect(pulumiKubernetes.ToRegistryPullPasswordExport("r--prod")).To(Equal("r--prod-registry-pull-password"))
+}
+
+func siblingRegistry(reg string, outs map[string]api.PluginOutputValue) map[string]*api.ResourceOutput {
+	return map[string]*api.ResourceOutput{
+		"registry": {Ref: &api.PluginResourceOutput{PluginName: "yandex", Urn: "urn", Outputs: outs}},
+	}
+}
+
+// A Component's registry is a sibling in the same stack: its login contract is read
+// off the resource's published outputs, not off a parent stack.
+func TestReadRegistryFromSibling(t *testing.T) {
+	RegisterTestingT(t)
+
+	const reg = "registry--staging"
+	creds, err := readRegistryFromSibling(reg, "registry", siblingRegistry(reg, map[string]api.PluginOutputValue{
+		pulumiKubernetes.ToRegistryUrlExport(reg):          {Value: "cr.yandex/crp1"},
+		pulumiKubernetes.ToRegistryUsernameExport(reg):     {Value: "json_key"},
+		pulumiKubernetes.ToRegistryPasswordExport(reg):     {Value: "push-doc", Secret: true},
+		pulumiKubernetes.ToRegistryPullUsernameExport(reg): {Value: "json_key"},
+		pulumiKubernetes.ToRegistryPullPasswordExport(reg): {Value: "pull-doc", Secret: true},
+	}))
+	Expect(err).ToNot(HaveOccurred())
+	Expect(*creds.DockerRegistryURL).To(Equal("cr.yandex/crp1"))
+	Expect(*creds.DockerRegistryPassword).To(Equal("push-doc"))
+	Expect(*creds.PullCredentials().DockerRegistryPassword).To(Equal("pull-doc"))
+}
+
+func TestReadRegistryFromSiblingPublishedNothingIsAnError(t *testing.T) {
+	RegisterTestingT(t)
+
+	_, err := readRegistryFromSibling("registry--staging", "registry", siblingRegistry("registry--staging", map[string]api.PluginOutputValue{}))
+	Expect(err).To(HaveOccurred())
+	Expect(err.Error()).To(ContainSubstring("registry-url"))
+}
+
+func TestReadRegistryFromSiblingNotProvisionedIsAnError(t *testing.T) {
+	RegisterTestingT(t)
+
+	_, err := readRegistryFromSibling("registry--staging", "registry", map[string]*api.ResourceOutput{})
+	Expect(err).To(HaveOccurred())
 }
