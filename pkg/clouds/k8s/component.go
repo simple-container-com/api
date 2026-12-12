@@ -33,6 +33,10 @@ type ComponentWorkload struct {
 	ImagePullPolicy *string            `json:"imagePullPolicy,omitempty"`
 	Secrets         map[string]string  `json:"secrets,omitempty"`
 	CloudExtras     *any               `json:"cloudExtras,omitempty"`
+
+	// ServiceAccount asks SC to create a ServiceAccount + ClusterRole for the
+	// component and run its pods as it (e.g. observatory reading pods cluster-wide).
+	ServiceAccount *ServiceAccountConfig `json:"serviceAccount,omitempty"`
 }
 
 // ComponentDeployment builds the DeploymentConfig for an SC Component dispatched onto
@@ -105,6 +109,7 @@ func ComponentDeployment(name string, cfg *api.ComponentConfig) (DeploymentConfi
 		Containers:       []CloudRunContainer{container},
 		IngressContainer: &container,
 		Scale:            &Scale{Replicas: replicas},
+		ServiceAccount:   wl.ServiceAccount,
 	}, nil
 }
 

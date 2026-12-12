@@ -292,6 +292,7 @@ func DeploySimpleContainer(ctx *sdk.Context, args Args, opts ...sdk.ResourceOpti
 		PriorityClassName:         args.Deployment.PriorityClassName,
 		Containers:                containers,
 		ServiceAccountName:        args.ServiceAccountName,
+		ServiceAccount:            args.Deployment.ServiceAccount,
 		InitContainers:            args.InitContainers,
 		GenerateCaddyfileEntry:    args.GenerateCaddyfileEntry,
 		Annotations:               args.Annotations,
