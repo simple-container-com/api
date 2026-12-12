@@ -260,3 +260,87 @@ func TestHelmPostgresOperator_SecretWaitTimeoutOrDefault(t *testing.T) {
 		Expect(cfg.Config.(*HelmPostgresOperator).SecretWaitTimeoutOrDefault()).To(Equal(3 * time.Minute))
 	})
 }
+
+// TestHelmPostgresOperator_Backup pins that the backup block is read, validated at
+// parse time, and that a `${resource:...}` reference in it orders the postgres
+// resource after the bucket it names (and still after the kubeconfig's cluster).
+func TestHelmPostgresOperator_Backup(t *testing.T) {
+	RegisterTestingT(t)
+
+	valid := func() map[string]any {
+		return map[string]any{
+			"kubeconfig": "${resource:bunker-cluster.kubeconfig}",
+			"backup": map[string]any{
+				"bucket":          "${resource:bunker-pg-backups.bucket-name}",
+				"endpoint":        "${resource:bunker-pg-backups.bucket-endpoint}",
+				"accessKeyId":     "${resource:bunker-pg-backups.access-key-name}",
+				"secretAccessKey": "${resource:bunker-pg-backups.access-key-secret}",
+				"retain":          7,
+			},
+		}
+	}
+
+	t.Run("absent adds no dependency", func(t *testing.T) {
+		RegisterTestingT(t)
+		cfg, err := ReadHelmPostgresOperatorConfig(&api.Config{Config: map[string]any{
+			"kubeconfig": "${resource:bunker-cluster.kubeconfig}",
+		}})
+		Expect(err).ToNot(HaveOccurred())
+		pg := cfg.Config.(*HelmPostgresOperator)
+		Expect(pg.Backup).To(BeNil())
+		Expect(pg.DependsOnResources()).To(ConsistOf(api.ParentResourceDependency{Name: "bunker-cluster"}))
+	})
+
+	t.Run("references order after the cluster and the bucket", func(t *testing.T) {
+		RegisterTestingT(t)
+		cfg, err := ReadHelmPostgresOperatorConfig(&api.Config{Config: valid()})
+		Expect(err).ToNot(HaveOccurred())
+		pg := cfg.Config.(*HelmPostgresOperator)
+		Expect(*pg.Backup.Retain).To(Equal(7))
+		Expect(pg.DependsOnResources()).To(ConsistOf(
+			api.ParentResourceDependency{Name: "bunker-cluster"},
+			api.ParentResourceDependency{Name: "bunker-pg-backups"},
+		))
+	})
+
+	t.Run("literal kubeconfig and backup literals", func(t *testing.T) {
+		RegisterTestingT(t)
+		cfg, err := ReadHelmPostgresOperatorConfig(&api.Config{Config: map[string]any{
+			"backup": map[string]any{"bucket": "b", "accessKeyId": "k", "secretAccessKey": "s"},
+		}})
+		Expect(err).ToNot(HaveOccurred())
+		Expect(cfg.Config.(*HelmPostgresOperator).DependsOnResources()).To(BeEmpty())
+	})
+
+	t.Run("incomplete block is refused", func(t *testing.T) {
+		RegisterTestingT(t)
+		_, err := ReadHelmPostgresOperatorConfig(&api.Config{Config: map[string]any{
+			"backup": map[string]any{"bucket": "b"},
+		}})
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("accessKeyId"))
+	})
+
+	t.Run("malformed reference is refused", func(t *testing.T) {
+		RegisterTestingT(t)
+		in := valid()
+		in["backup"].(map[string]any)["bucket"] = "${resource:nodot}"
+		_, err := ReadHelmPostgresOperatorConfig(&api.Config{Config: in})
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("backup.bucket"))
+	})
+
+	t.Run("retain below one is refused", func(t *testing.T) {
+		RegisterTestingT(t)
+		in := valid()
+		in["backup"].(map[string]any)["retain"] = 0
+		_, err := ReadHelmPostgresOperatorConfig(&api.Config{Config: in})
+		Expect(err).To(HaveOccurred())
+	})
+}
+
+func TestPostgresBackup_PrefixOrDefault(t *testing.T) {
+	RegisterTestingT(t)
+	Expect((&PostgresBackup{}).PrefixOrDefault("pg--staging")).To(Equal("pg--staging"))
+	Expect((&PostgresBackup{Prefix: "/custom/"}).PrefixOrDefault("pg--staging")).To(Equal("custom"))
+}

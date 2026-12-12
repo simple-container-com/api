@@ -4,7 +4,10 @@
 package k8s
 
 import (
+	"strings"
 	"time"
+
+	"github.com/pkg/errors"
 
 	"github.com/simple-container-com/api/pkg/api"
 )
@@ -80,6 +83,102 @@ type HelmPostgresOperator struct {
 	// credentials secret (and the postgresql CR to reach Running) before
 	// giving up. Defaults to 120s. Increase on slow clusters.
 	SecretWaitTimeout *string `json:"secretWaitTimeout,omitempty" yaml:"secretWaitTimeout,omitempty"`
+
+	// Backup turns on continuous WAL archiving and scheduled base backups (WAL-G,
+	// built into the Spilo image) to an S3-compatible bucket. Without it the
+	// cluster has replicas but no backup: a dropped table or a lost volume on all
+	// three nodes is unrecoverable.
+	Backup *PostgresBackup `json:"backup,omitempty" yaml:"backup,omitempty"`
+}
+
+// PostgresBackup configures WAL-G backups of one postgres cluster.
+//
+// Bucket, Endpoint, Region, AccessKeyID and SecretAccessKey may each be a
+// `${resource:<name>.<output>}` reference to a sibling bucket resource of the same
+// parent stack and environment (e.g. a `yc-bucket`), so the bucket, its service
+// account and its key are all created by the same provision that uses them, and the
+// credential never passes through secrets.yaml. A `${secret:...}` or a literal works
+// too.
+type PostgresBackup struct {
+	// Bucket is the bucket name (not a URL).
+	Bucket string `json:"bucket" yaml:"bucket"`
+	// Endpoint is the S3 API endpoint of an S3-compatible store, e.g.
+	// https://storage.yandexcloud.net. Empty means AWS S3.
+	Endpoint string `json:"endpoint,omitempty" yaml:"endpoint,omitempty"`
+	// Region of the bucket.
+	Region string `json:"region,omitempty" yaml:"region,omitempty"`
+	// Prefix is the key prefix inside the bucket. Defaults to the cluster name, so
+	// several clusters can share one bucket without overwriting each other.
+	Prefix string `json:"prefix,omitempty" yaml:"prefix,omitempty"`
+	// AccessKeyID and SecretAccessKey are the credentials of an identity that may
+	// read and write the bucket.
+	AccessKeyID     string `json:"accessKeyId" yaml:"accessKeyId"`
+	SecretAccessKey string `json:"secretAccessKey" yaml:"secretAccessKey"`
+	// Schedule is the cron expression of the base backup. Defaults to "0 1 * * *"
+	// (the Spilo default).
+	Schedule string `json:"schedule,omitempty" yaml:"schedule,omitempty"`
+	// Retain is how many base backups to keep (older ones and the WAL before them
+	// are deleted). Defaults to 5 (the Spilo default).
+	Retain *int `json:"retain,omitempty" yaml:"retain,omitempty"`
+}
+
+// PrefixOrDefault returns the key prefix, defaulting to the cluster name.
+func (b *PostgresBackup) PrefixOrDefault(clusterName string) string {
+	if b.Prefix != "" {
+		return strings.Trim(b.Prefix, "/")
+	}
+	return clusterName
+}
+
+// Validate refuses a backup block that cannot work, at parse time rather than
+// from inside an apply.
+func (b *PostgresBackup) Validate() error {
+	if b.Bucket == "" {
+		return errors.New("backup.bucket is required")
+	}
+	if b.AccessKeyID == "" || b.SecretAccessKey == "" {
+		return errors.New("backup.accessKeyId and backup.secretAccessKey are required")
+	}
+	if b.Retain != nil && *b.Retain < 1 {
+		return errors.New("backup.retain must be at least 1")
+	}
+	for name, v := range map[string]string{
+		"bucket": b.Bucket, "endpoint": b.Endpoint, "region": b.Region,
+		"accessKeyId": b.AccessKeyID, "secretAccessKey": b.SecretAccessKey,
+	} {
+		if _, _, err := api.ParseResourceRef(v); err != nil {
+			return errors.Wrapf(err, "backup.%s", name)
+		}
+	}
+	return nil
+}
+
+// DependsOnResources orders this resource after the kubeconfig's cluster AND after
+// every sibling resource its backup block references. It shadows the one promoted
+// from the embedded *KubernetesConfig, so it has to report that dependency too.
+func (c *HelmPostgresOperator) DependsOnResources() []api.ParentResourceDependency {
+	deps := c.KubernetesConfig.DependsOnResources()
+	if c.Backup == nil {
+		return deps
+	}
+	seen := map[string]struct{}{}
+	for _, d := range deps {
+		seen[d.Name] = struct{}{}
+	}
+	for _, v := range []string{
+		c.Backup.Bucket, c.Backup.Endpoint, c.Backup.Region, c.Backup.AccessKeyID, c.Backup.SecretAccessKey,
+	} {
+		ref, isRef, err := api.ParseResourceRef(v)
+		if err != nil || !isRef {
+			continue
+		}
+		if _, dup := seen[ref.ResourceName]; dup {
+			continue
+		}
+		seen[ref.ResourceName] = struct{}{}
+		deps = append(deps, api.ParentResourceDependency{Name: ref.ResourceName})
+	}
+	return deps
 }
 
 // PostgresResources is a Kubernetes-style resource block for the database pods.
@@ -130,7 +229,16 @@ type HelmMongodbOperator struct {
 }
 
 func ReadHelmPostgresOperatorConfig(config *api.Config) (api.Config, error) {
-	return api.ConvertConfig(config, &HelmPostgresOperator{})
+	cfg, err := api.ConvertConfig(config, &HelmPostgresOperator{})
+	if err != nil {
+		return cfg, err
+	}
+	if pg, ok := cfg.Config.(*HelmPostgresOperator); ok && pg.Backup != nil {
+		if err := pg.Backup.Validate(); err != nil {
+			return cfg, err
+		}
+	}
+	return cfg, nil
 }
 
 func ReadHelmRedisOperatorConfig(config *api.Config) (api.Config, error) {

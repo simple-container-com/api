@@ -2501,7 +2501,25 @@ resources:
             resources:                                  # Requests/limits of every database pod (optional)
               requests: {cpu: 250m, memory: 1Gi}
               limits: {cpu: "1", memory: 2Gi}
+            backup:                                     # WAL-G backups to an S3-compatible bucket (optional)
+              bucket: "${resource:pg-backups.bucket-name}"
+              endpoint: "${resource:pg-backups.bucket-endpoint}"
+              accessKeyId: "${resource:pg-backups.access-key-name}"
+              secretAccessKey: "${resource:pg-backups.access-key-secret}"
+              region: ru-central1                       # optional
+              prefix: my-cluster                        # optional, default: the cluster name
+              schedule: "0 1 * * *"                     # base backup cron (optional, default "0 1 * * *")
+              retain: 5                                 # base backups to keep (optional, default 5)
 ```
+
+**Backups.** With `backup:` set, the Spilo image's WAL-G archives WAL continuously and takes a base
+backup on `schedule`, into `s3://<bucket>/<prefix>`. The credentials are put into a Secret
+(`<cluster>-backup-s3`) and reach the pods through `secretKeyRef`. Every field may be a
+`${resource:<name>.<output>}` reference to a sibling bucket resource of the same parent stack and
+environment (for example a `yc-bucket`): the bucket, its service account and its key are then created
+by the same provision, and the postgres resource is ordered after the bucket. Use a different `prefix`
+(or the default, the cluster name) for each cluster sharing a bucket. To restore, create a new cluster
+with the operator's `clone` section pointing at the same bucket.
 
 **Spreading the pods over nodes.** Pod anti-affinity is an operator-wide setting, so it goes into
 the chart values (they are merged key by key with the values SC sets itself):

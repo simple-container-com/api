@@ -94,6 +94,15 @@ func HelmPostgresOperator(ctx *sdk.Context, stack api.Stack, input api.ResourceI
 			"pg_hba": cfg.PgHbaEntries,
 		}
 	}
+	if cfg.Backup != nil {
+		backupEnv, backupSecret, err := postgresBackup(ctx, cfg.Backup, instanceName, namespace, params, opts...)
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed to configure backups of postgres %q", instanceName)
+		}
+		instanceSpec["spec"].(fields)["env"] = backupEnv
+		// The pods read the Secret at start: it has to exist before the CR does.
+		opts = append(opts, sdk.DependsOn([]sdk.Resource{backupSecret}))
+	}
 	instance, err := apiextensions.NewCustomResource(ctx, instanceName, &apiextensions.CustomResourceArgs{
 		ApiVersion: sdk.String("acid.zalan.do/v1"),
 		Kind:       sdk.String("postgresql"),
