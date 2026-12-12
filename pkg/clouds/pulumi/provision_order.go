@@ -44,6 +44,14 @@ import (
 // dependency is satisfied some other way — through a parent stack reference, say
 // — for the sake of an error someone else already raises better.
 func resourceProvisionOrder(resources map[string]api.ResourceDescriptor) ([]string, error) {
+	return resourceProvisionOrderWith(resources, nil)
+}
+
+// resourceProvisionOrderWith is resourceProvisionOrder plus edges that do not live
+// in a resource's own config: extra[name] are siblings `name` must follow. Used for a
+// Component whose `deployTo:` template names a cluster resource of this stack — the
+// dependency is declared by the template, not by anything the Component's config says.
+func resourceProvisionOrderWith(resources map[string]api.ResourceDescriptor, extra map[string][]string) ([]string, error) {
 	names := make([]string, 0, len(resources))
 	for name := range resources {
 		names = append(names, name)
@@ -58,11 +66,14 @@ func resourceProvisionOrder(resources map[string]api.ResourceDescriptor) ([]stri
 		dependsOn[name] = make(map[string]struct{})
 	}
 	for _, name := range names {
-		withDeps, ok := resources[name].Config.Config.(api.WithParentDependencies)
-		if !ok {
-			continue
+		var deps []api.ParentResourceDependency
+		if withDeps, ok := resources[name].Config.Config.(api.WithParentDependencies); ok {
+			deps = withDeps.DependsOnResources()
 		}
-		for _, dep := range withDeps.DependsOnResources() {
+		for _, e := range extra[name] {
+			deps = append(deps, api.ParentResourceDependency{Name: e})
+		}
+		for _, dep := range deps {
 			if dep.Name == "" || dep.Name == name {
 				// Self-reference: not an ordering, and treating it as a cycle
 				// would turn a harmless config quirk into a refusal.

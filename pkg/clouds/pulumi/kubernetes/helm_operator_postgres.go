@@ -271,6 +271,12 @@ func postgresClusterStatus(ctx *sdk.Context, cfg waitForPostgresCfg, idx int, op
 		&apiextensions.CustomResourceState{
 			ApiVersion: sdk.String("acid.zalan.do/v1"),
 			Kind:       sdk.String("postgresql"),
+			// Without the namespace here the provider reads from "default" whatever
+			// the id says, which a namespaced ServiceAccount is not allowed to do.
+			Metadata: &metav1.ObjectMetaArgs{
+				Name:      sdk.String(cfg.instanceName),
+				Namespace: sdk.String(cfg.namespace),
+			},
 		},
 		opts...,
 	)

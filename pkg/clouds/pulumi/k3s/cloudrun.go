@@ -15,6 +15,7 @@ import (
 	"github.com/simple-container-com/api/pkg/api"
 	"github.com/simple-container-com/api/pkg/clouds/docker"
 	cfgK3s "github.com/simple-container-com/api/pkg/clouds/k3s"
+	"github.com/simple-container-com/api/pkg/clouds/k8s"
 	pApi "github.com/simple-container-com/api/pkg/clouds/pulumi/api"
 	pulumiKubernetes "github.com/simple-container-com/api/pkg/clouds/pulumi/kubernetes"
 )
@@ -43,8 +44,7 @@ func K3sCloudrun(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, par
 			input.Descriptor.Name, cfgK3s.ResourceTypeK3sCluster)
 	}
 	if params.ParentStack == nil {
-		return nil, errors.Errorf("cannot deploy %q onto a %s: no parent stack, so there is no kubeconfig output to read",
-			input.Descriptor.Name, cfgK3s.ResourceTypeK3sCluster)
+		return k3sCloudrunInStack(ctx, stack, input, params, in)
 	}
 
 	// Same correction GkeAutopilotStack makes (gke_autopilot_stack.go:46-51), and for
@@ -117,7 +117,7 @@ func K3sCloudrun(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, par
 	}
 
 	params.Log.Info(ctx.Context(), "Deploying stack %q in %q onto k3s cluster %q", stackName, environment, clusterName)
-	return pulumiKubernetes.KubeRunWithProvider(ctx, stack, input, params, &kubeRunInput, pulumiKubernetes.KubeRunOpts{
+	return pulumiKubernetes.KubeRunWithProvider(ctx, stack, input, params, &kubeRunInput, pulumiKubernetes.ComponentOpts(input, pulumiKubernetes.KubeRunOpts{
 		// Must be said explicitly. KubeRun's default asks the parent for
 		// ToIngressIpExport(<parent stack name>), but a k3s cluster exports its
 		// ingress address under ToIngressIpExport(<cluster resource>--<env>)
@@ -136,7 +136,46 @@ func K3sCloudrun(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, par
 		// reads as empty and KubeRun falls back to the single record (see
 		// KubeRunOpts.IngressIPsExport).
 		IngressIPsExport: pulumiKubernetes.ToIngressIpsExport(clusterName),
+	}))
+}
+
+// k3sCloudrunInStack deploys a Component onto a k3s cluster that the SAME stack
+// provisions. There is no parent stack to read an output from, so the kubeconfig
+// comes from the in-stack cluster resource's published `kubeconfig` — the same
+// `${resource:<cluster>.kubeconfig}` reference a kubernetes-postgres sibling uses.
+//
+// Only the Component path gets here: a client stack always has a parent. The
+// cluster must already be provisioned, which the provision order guarantees by
+// treating the template's `k3sClusterResource` as a dependency of every Component
+// that deploys to it (see componentTemplateDeps).
+func k3sCloudrunInStack(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, params pApi.ProvisionParams, in *cfgK3s.K3sCloudrunInput) (*api.ResourceOutput, error) {
+	if input.ComponentRaw == nil {
+		return nil, errors.Errorf("cannot deploy %q onto a %s: no parent stack, so there is no kubeconfig output to read",
+			input.Descriptor.Name, cfgK3s.ResourceTypeK3sCluster)
+	}
+	ref, _, err := api.ParseResourceRef(fmt.Sprintf("${resource:%s.%s}", in.K3sClusterResource, k8s.KubeconfigRefKey))
+	if err != nil {
+		return nil, err
+	}
+	kubeconfig, err := pApi.ResolveResourceRef(ref, params.ResourceOutputs)
+	if err != nil {
+		return nil, errors.Wrapf(err, "kubeconfig of k3s cluster %q for component %q", in.K3sClusterResource, input.Descriptor.Name)
+	}
+	kubeProvider, err := sdkK8s.NewProvider(ctx, input.ToResName(input.Descriptor.Name), &sdkK8s.ProviderArgs{
+		Kubeconfig:            pulumiKubernetes.SecretKubeconfigOutput(kubeconfig),
+		EnableServerSideApply: sdk.BoolPtr(true),
+		UpsertExistingObjects: sdk.BoolPtr(true),
 	})
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed to init kubernetes provider from k3s cluster %q kubeconfig for component %q", in.K3sClusterResource, input.Descriptor.Name)
+	}
+	params.Provider = kubeProvider
+	kubeRunInput := in.KubeRunInput
+	// Left empty on purpose: the in-stack kubeconfig is an Output, and the only
+	// reader of this string is the Caddy patch, which a Component never reaches
+	// (it has no CaddyResource).
+	params.Log.Info(ctx.Context(), "Deploying component %q onto k3s cluster %q of this stack", input.Descriptor.Name, in.K3sClusterResource)
+	return pulumiKubernetes.KubeRunWithProvider(ctx, stack, input, params, &kubeRunInput, pulumiKubernetes.ComponentOpts(input, pulumiKubernetes.KubeRunOpts{}))
 }
 
 // readRegistryFromParent assembles the registry credentials a parent stack's

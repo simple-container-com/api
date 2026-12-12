@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) Simple Container
+
+package pulumi
+
+import (
+	"testing"
+
+	"github.com/simple-container-com/api/pkg/api"
+	cfgK3s "github.com/simple-container-com/api/pkg/clouds/k3s"
+)
+
+func TestComponentTemplateDeps_OrdersComponentAfterCluster(t *testing.T) {
+	stack := api.Stack{Server: api.ServerDescriptor{Templates: map[string]api.StackDescriptor{
+		"k3s-run": {Type: cfgK3s.TemplateTypeK3sCloudrun, Config: api.Config{Config: &cfgK3s.K3sCloudrunTemplate{K3sClusterResource: "zz-cluster"}}},
+	}}}
+	resources := map[string]api.ResourceDescriptor{
+		// sorts before the cluster, so only the template edge can put it after
+		"aa-notifier": {Type: "sc-notifier", Config: api.Config{Config: &api.PluginFieldConfig{Raw: map[string]any{"deployTo": "k3s-run"}}}},
+		"zz-cluster":  {Type: "k3s-cluster", Config: api.Config{Config: &api.PluginFieldConfig{Raw: map[string]any{}}}},
+	}
+	deps := componentTemplateDeps(stack, resources)
+	if got := deps["aa-notifier"]; len(got) != 1 || got[0] != "zz-cluster" {
+		t.Fatalf("deps = %v", deps)
+	}
+	order, err := resourceProvisionOrderWith(resources, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if order[0] != "zz-cluster" || order[1] != "aa-notifier" {
+		t.Fatalf("order = %v", order)
+	}
+}

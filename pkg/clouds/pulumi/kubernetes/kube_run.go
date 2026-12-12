@@ -68,6 +68,13 @@ type KubeRunOpts struct {
 	// So this is additive: the fleet records appear on the first deploy after the
 	// PARENT has been re-provisioned, and nothing in between fails.
 	IngressIPsExport string
+
+	// Namespace and DeploymentName override the names DeploySimpleContainer derives
+	// from the stack name. They are set only for an SC Component dispatched onto a
+	// cluster (see ComponentOutput): there the "stack" is the parent stack, so the
+	// default would put every component in one namespace under one Deployment name.
+	Namespace      string
+	DeploymentName string
 }
 
 // fleetAddresses reads the cluster's ingress-ips output back into the addresses it
@@ -150,7 +157,7 @@ func KubeRun(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, params 
 		return nil, errors.Errorf("failed to convert kubernetes run config for %q", input.Descriptor.Type)
 	}
 
-	return KubeRunWithProvider(ctx, stack, input, params, kubeRunInput, KubeRunOpts{})
+	return KubeRunWithProvider(ctx, stack, input, params, kubeRunInput, ComponentOpts(input, KubeRunOpts{}))
 }
 
 // KubeRunWithProvider is KubeRun's body, reachable by a flavour that has already
@@ -179,8 +186,10 @@ func KubeRunWithProvider(
 
 	environment := input.StackParams.Environment
 	stackName := input.StackParams.StackName
+	// params.ParentStack is nil for a Component deployed in the stack that owns the
+	// cluster; nothing below reads a parent output on that path (no caddy, no domain).
 	parentStack := lo.FromPtr(params.ParentStack).StackName
-	fullParentReference := params.ParentStack.FullReference
+	fullParentReference := lo.FromPtr(params.ParentStack).FullReference
 
 	out := &KubeRunOutput{}
 
@@ -191,6 +200,9 @@ func KubeRunWithProvider(
 
 	var caddyConfig *k8s.CaddyConfig
 	var caddyCluster string
+	if params.ParentStack == nil && (kubeRunInput.CaddyResource != nil || lo.FromPtr(kubeRunInput.Deployment.StackConfig).Domain != "") {
+		return nil, errors.Errorf("component %q deployed in the cluster-owning stack cannot use a caddy edge or a `domain`: both are read from a parent stack's outputs, and there is none", stackName)
+	}
 	if kubeRunInput.CaddyResource != nil {
 		caddyResource := lo.FromPtr(kubeRunInput.CaddyResource)
 		clusterName := ToClusterName(input, caddyResource)
@@ -299,6 +311,8 @@ func KubeRunWithProvider(
 		ServiceType:           kubeRunInput.Deployment.ServiceType,           // Pass Service type override (e.g. LoadBalancer for UDP)
 		ExternalTrafficPolicy: kubeRunInput.Deployment.ExternalTrafficPolicy, // e.g. Local, required for WebRTC return media
 		EphemeralSize:         ephemeralSize,
+		Namespace:             opts.Namespace,
+		DeploymentName:        opts.DeploymentName,
 	}
 
 	params.Log.Info(ctx.Context(), "🔍 DEBUG: kubeArgs.Affinity passed to DeploySimpleContainer: %+v", kubeArgs.Affinity)
@@ -422,6 +436,9 @@ func KubeRunWithProvider(
 		}
 	}
 
+	if input.ComponentRaw != nil {
+		return ComponentOutput(input, params, kubeRunInput, opts), nil
+	}
 	return &api.ResourceOutput{Ref: out}, nil
 }
 
