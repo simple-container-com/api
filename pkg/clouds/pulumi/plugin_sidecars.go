@@ -1499,6 +1499,11 @@ func newPluginProviderResource(_ *sdk.Context, urn string) sdk.ProviderResource 
 // it back off DependencyOutputsJson to learn its deployed service's URL.
 const componentDispatchOutputKey = "_deployed_service"
 
+// componentDNSWiredKey is published by a template that has already provisioned the
+// Component's DNS record itself; wireComponentDomain must not write it a second time.
+// Must match kubernetes.ComponentDNSWiredKey.
+const componentDNSWiredKey = "_dns_wired"
+
 // ComponentEndpointURLKey is the convention plugin-dispatched templates use
 // to publish their public endpoint URL to SC core. SC core's
 // `dispatchComponentTemplate` reads this from the template's returned
@@ -1900,6 +1905,11 @@ func wireComponentDomain(
 		// In-tree templates (today only vm-compose in the component
 		// path) wire DNS themselves at provision time using the real
 		// Registrar they already hold. Nothing for SC core to do.
+		return nil
+	}
+	if _, wired := pluginRef.Lookup(componentDNSWiredKey); wired {
+		// Kubernetes templates deploy the Component through the shared client-stack
+		// path, which writes the DNS record itself (and fronts it with Caddy).
 		return nil
 	}
 	endpointVal, found := pluginRef.Lookup(ComponentEndpointURLKey)

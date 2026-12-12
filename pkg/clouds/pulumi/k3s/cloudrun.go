@@ -117,7 +117,7 @@ func K3sCloudrun(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, par
 	}
 
 	params.Log.Info(ctx.Context(), "Deploying stack %q in %q onto k3s cluster %q", stackName, environment, clusterName)
-	return pulumiKubernetes.KubeRunWithProvider(ctx, stack, input, params, &kubeRunInput, pulumiKubernetes.KubeRunOpts{
+	return pulumiKubernetes.KubeRunWithProvider(ctx, stack, input, params, &kubeRunInput, pulumiKubernetes.ComponentOpts(input, pulumiKubernetes.KubeRunOpts{
 		// Must be said explicitly. KubeRun's default asks the parent for
 		// ToIngressIpExport(<parent stack name>), but a k3s cluster exports its
 		// ingress address under ToIngressIpExport(<cluster resource>--<env>)
@@ -136,7 +136,7 @@ func K3sCloudrun(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, par
 		// reads as empty and KubeRun falls back to the single record (see
 		// KubeRunOpts.IngressIPsExport).
 		IngressIPsExport: pulumiKubernetes.ToIngressIpsExport(clusterName),
-	})
+	}))
 }
 
 // readRegistryFromParent assembles the registry credentials a parent stack's
