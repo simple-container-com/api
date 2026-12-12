@@ -147,6 +147,7 @@ type SimpleContainerArgs struct {
 	InitContainers     []corev1.ContainerArgs
 	Containers         []corev1.ContainerArgs
 	SecurityContext    *corev1.PodSecurityContextArgs
+	HostAliases        corev1.HostAliasArrayInput
 	ServiceAccountName *sdk.StringOutput
 	// ServiceAccount, when set and ServiceAccountName is not, makes NewSimpleContainer
 	// create the ServiceAccount + ClusterRole + binding and run the pods as it.
@@ -670,6 +671,7 @@ func NewSimpleContainer(ctx *sdk.Context, args *SimpleContainerArgs, opts ...sdk
 		}).(corev1.VolumeArrayOutput),
 		SecurityContext:    args.SecurityContext,
 		ServiceAccountName: args.ServiceAccountName,
+		HostAliases:        args.HostAliases,
 	}
 
 	// Set optional fields if provided

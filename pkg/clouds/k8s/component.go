@@ -99,7 +99,7 @@ func ComponentDeployment(name string, cfg *api.ComponentConfig) (DeploymentConfi
 	if wl.Replicas != nil {
 		replicas = *wl.Replicas
 	}
-	return DeploymentConfig{
+	dc := DeploymentConfig{
 		StackConfig: &api.StackConfigCompose{
 			Domain:      host,
 			Env:         envMap,
@@ -110,7 +110,27 @@ func ComponentDeployment(name string, cfg *api.ComponentConfig) (DeploymentConfi
 		IngressContainer: &container,
 		Scale:            &Scale{Replicas: replicas},
 		ServiceAccount:   wl.ServiceAccount,
-	}, nil
+	}
+	// The pod-level settings a client stack gets from ToKubernetesRunConfig. A Component's
+	// cloudExtras reaches the deployment through StackConfig only, so without this they were
+	// accepted by the schema and silently dropped.
+	if wl.CloudExtras != nil {
+		extras, err := api.ConvertDescriptor(wl.CloudExtras, &CloudExtras{})
+		if err != nil {
+			return DeploymentConfig{}, errors.Wrap(err, "component merge: cloudExtras")
+		}
+		if err := extras.SecurityContext.Validate(); err != nil {
+			return DeploymentConfig{}, errors.Wrap(err, "component merge: invalid cloudExtras.securityContext")
+		}
+		for _, ha := range extras.HostAliases {
+			if err := ha.Validate(); err != nil {
+				return DeploymentConfig{}, errors.Wrap(err, "component merge: invalid cloudExtras.hostAliases")
+			}
+		}
+		dc.SecurityContext = extras.SecurityContext
+		dc.HostAliases = extras.HostAliases
+	}
+	return dc, nil
 }
 
 func roundTrip(in, out any) error {

@@ -91,3 +91,41 @@ func TestComponentDeploymentServiceAccount(t *testing.T) {
 	Expect(err).NotTo(HaveOccurred())
 	Expect(d.ServiceAccount).To(BeNil())
 }
+
+func TestComponentDeploymentPodLevelCloudExtras(t *testing.T) {
+	RegisterTestingT(t)
+
+	cfg, err := api.NewComponentConfig(map[string]any{
+		"deployTo": "k3s-run",
+		"image":    "simplecontainer/sc-component-notifier:latest",
+		"cloudExtras": map[string]any{
+			"securityContext": map[string]any{"fsGroup": 10001},
+			"hostAliases": []any{
+				map[string]any{"ip": "149.154.167.220", "hostnames": []any{"api.telegram.org"}},
+			},
+		},
+	})
+	Expect(err).NotTo(HaveOccurred())
+
+	d, err := ComponentDeployment("notifier", cfg)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(*d.SecurityContext.FSGroup).To(Equal(10001))
+	Expect(d.HostAliases).To(Equal([]HostAlias{{IP: "149.154.167.220", Hostnames: []string{"api.telegram.org"}}}))
+}
+
+func TestComponentDeploymentRejectsBadHostAlias(t *testing.T) {
+	RegisterTestingT(t)
+
+	cfg, err := api.NewComponentConfig(map[string]any{
+		"deployTo": "k3s-run",
+		"image":    "simplecontainer/sc-component-notifier:latest",
+		"cloudExtras": map[string]any{
+			"hostAliases": []any{map[string]any{"ip": "not-an-ip", "hostnames": []any{"x"}}},
+		},
+	})
+	Expect(err).NotTo(HaveOccurred())
+
+	_, err = ComponentDeployment("notifier", cfg)
+	Expect(err).To(HaveOccurred())
+	Expect(err.Error()).To(ContainSubstring("hostAliases"))
+}
