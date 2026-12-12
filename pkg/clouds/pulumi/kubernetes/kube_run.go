@@ -186,8 +186,10 @@ func KubeRunWithProvider(
 
 	environment := input.StackParams.Environment
 	stackName := input.StackParams.StackName
+	// params.ParentStack is nil for a Component deployed in the stack that owns the
+	// cluster; nothing below reads a parent output on that path (no caddy, no domain).
 	parentStack := lo.FromPtr(params.ParentStack).StackName
-	fullParentReference := params.ParentStack.FullReference
+	fullParentReference := lo.FromPtr(params.ParentStack).FullReference
 
 	out := &KubeRunOutput{}
 
@@ -198,6 +200,9 @@ func KubeRunWithProvider(
 
 	var caddyConfig *k8s.CaddyConfig
 	var caddyCluster string
+	if params.ParentStack == nil && (kubeRunInput.CaddyResource != nil || lo.FromPtr(kubeRunInput.Deployment.StackConfig).Domain != "") {
+		return nil, errors.Errorf("component %q deployed in the cluster-owning stack cannot use a caddy edge or a `domain`: both are read from a parent stack's outputs, and there is none", stackName)
+	}
 	if kubeRunInput.CaddyResource != nil {
 		caddyResource := lo.FromPtr(kubeRunInput.CaddyResource)
 		clusterName := ToClusterName(input, caddyResource)

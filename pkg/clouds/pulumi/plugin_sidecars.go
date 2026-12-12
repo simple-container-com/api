@@ -1643,7 +1643,7 @@ func (b *preEnginePluginBundle) dispatchComponentTemplate(
 	// Nil-defaults case (older plugin binaries, or plugins that didn't
 	// declare one for this type): merge is a no-op, operatorRaw crosses
 	// through — today's behaviour.
-	merged := mergeComponentDefaults(input.Descriptor.Type, operatorRaw)
+	merged := mergeComponentDefaults(input.Descriptor.Type, tpl.Type, operatorRaw)
 
 	// Defaults interpolation (sc-components-defaults-template-interpolation):
 	// substitute self-derived tokens (${name}/${env}/${stack}/
@@ -2367,7 +2367,7 @@ func templateConfigMap(tpl api.StackDescriptor) map[string]any {
 // deterministically break every dispatch for that component type if we
 // returned an error here, so we fail-open to today's behaviour rather
 // than fail-closed on a plugin author's mistake.
-func mergeComponentDefaults(resourceType string, operatorRaw map[string]any) map[string]any {
+func mergeComponentDefaults(resourceType, templateType string, operatorRaw map[string]any) map[string]any {
 	defaultsJSON := pApi.GetComponentDefaults(resourceType)
 	if len(defaultsJSON) == 0 {
 		// No defaults registered — operator config crosses verbatim.
@@ -2378,7 +2378,7 @@ func mergeComponentDefaults(resourceType string, operatorRaw map[string]any) map
 		// Fail-open — see function-level comment.
 		return operatorRaw
 	}
-	return pApi.DeepMergeComponentRaw(defaults, operatorRaw)
+	return pApi.DeepMergeComponentRaw(pApi.ResolveComponentDefaults(defaults, templateType), operatorRaw)
 }
 
 func mergeComponentIntoTemplate(
