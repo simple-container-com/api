@@ -4,6 +4,9 @@
 package k8s
 
 import (
+	"net"
+	"strings"
+
 	"github.com/pkg/errors"
 
 	"github.com/simple-container-com/api/pkg/api"
@@ -47,6 +50,33 @@ type CloudExtras struct {
 	// provisioned persistent volume is owned by root, so a container running as a non-root
 	// user cannot write to it until the kubelet hands the volume to that group.
 	SecurityContext *PodSecurityContext `json:"securityContext,omitempty" yaml:"securityContext,omitempty"`
+
+	// HostAliases are extra /etc/hosts entries for the pod. They pin a hostname to an address
+	// without touching cluster DNS, for an egress path where the resolver's answer is
+	// unreachable from the nodes but another address of the same host is.
+	HostAliases []HostAlias `json:"hostAliases,omitempty" yaml:"hostAliases,omitempty"`
+}
+
+// HostAlias maps one address to one or more hostnames in the pod's /etc/hosts.
+type HostAlias struct {
+	IP        string   `json:"ip" yaml:"ip"`
+	Hostnames []string `json:"hostnames" yaml:"hostnames"`
+}
+
+// Validate rejects an entry the API server would refuse, so the mistake surfaces at preview time.
+func (h HostAlias) Validate() error {
+	if net.ParseIP(h.IP) == nil {
+		return errors.Errorf("hostAliases: %q is not an IP address", h.IP)
+	}
+	if len(h.Hostnames) == 0 {
+		return errors.Errorf("hostAliases: %s needs at least one hostname", h.IP)
+	}
+	for _, n := range h.Hostnames {
+		if strings.TrimSpace(n) == "" {
+			return errors.Errorf("hostAliases: %s has an empty hostname", h.IP)
+		}
+	}
+	return nil
 }
 
 // TopologySpreadConstraint spreads pods across nodes without the GKE Autopilot 0.5 vCPU minimum that pod anti-affinity requires.
@@ -295,6 +325,13 @@ func ToKubernetesRunConfig(tpl any, composeCfg compose.Config, stackCfg *api.Sta
 			return nil, errors.Wrapf(err, "invalid cloudExtras.securityContext")
 		}
 		deployCfg.SecurityContext = k8sCloudExtras.SecurityContext
+
+		for _, ha := range k8sCloudExtras.HostAliases {
+			if err := ha.Validate(); err != nil {
+				return nil, errors.Wrapf(err, "invalid cloudExtras.hostAliases")
+			}
+		}
+		deployCfg.HostAliases = k8sCloudExtras.HostAliases
 
 		// Process affinity rules and merge with existing NodeSelector if needed
 		if k8sCloudExtras.Affinity != nil {

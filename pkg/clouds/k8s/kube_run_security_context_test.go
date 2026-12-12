@@ -66,3 +66,47 @@ func TestSecurityContextInvalidRejectedByToKubernetesRunConfig(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cloudExtras.securityContext")
 }
+
+func TestHostAliasValidate(t *testing.T) {
+	cases := []struct {
+		name    string
+		ha      HostAlias
+		wantErr string
+	}{
+		{name: "ipv4", ha: HostAlias{IP: "149.154.167.220", Hostnames: []string{"api.telegram.org"}}},
+		{name: "ipv6", ha: HostAlias{IP: "2001:67c:4e8:f004::9", Hostnames: []string{"api.telegram.org"}}},
+		{name: "not an ip", ha: HostAlias{IP: "api.telegram.org", Hostnames: []string{"x"}}, wantErr: "not an IP"},
+		{name: "no hostnames", ha: HostAlias{IP: "10.0.0.1"}, wantErr: "at least one hostname"},
+		{name: "blank hostname", ha: HostAlias{IP: "10.0.0.1", Hostnames: []string{" "}}, wantErr: "empty hostname"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.ha.Validate()
+			if tc.wantErr == "" {
+				assert.NoError(t, err)
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.wantErr)
+		})
+	}
+}
+
+func TestHostAliasesThreadedByToKubernetesRunConfig(t *testing.T) {
+	extras := any(map[string]any{
+		"hostAliases": []any{map[string]any{"ip": "149.154.167.220", "hostnames": []any{"api.telegram.org"}}},
+	})
+	stackCfg := &api.StackConfigCompose{Runs: []string{}, CloudExtras: &extras}
+	res, err := ToKubernetesRunConfig(&CloudrunTemplate{}, compose.Config{Project: &types.Project{}}, stackCfg)
+	require.NoError(t, err)
+	input, ok := res.(*KubeRunInput)
+	require.True(t, ok)
+	require.Len(t, input.Deployment.HostAliases, 1)
+	assert.Equal(t, "149.154.167.220", input.Deployment.HostAliases[0].IP)
+	assert.Equal(t, []string{"api.telegram.org"}, input.Deployment.HostAliases[0].Hostnames)
+
+	bad := any(map[string]any{"hostAliases": []any{map[string]any{"ip": "nope", "hostnames": []any{"x"}}}})
+	_, err = ToKubernetesRunConfig(&CloudrunTemplate{}, compose.Config{Project: &types.Project{}}, &api.StackConfigCompose{Runs: []string{}, CloudExtras: &bad})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "hostAliases")
+}

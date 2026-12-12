@@ -48,6 +48,9 @@ type DeploymentConfig struct {
 	// SecurityContext is the pod-level securityContext from cloudExtras (fsGroup etc.).
 	SecurityContext *PodSecurityContext `json:"securityContext,omitempty" yaml:"securityContext,omitempty"`
 
+	// HostAliases are extra /etc/hosts entries for the pod, from cloudExtras.
+	HostAliases []HostAlias `json:"hostAliases,omitempty" yaml:"hostAliases,omitempty"`
+
 	// ServiceAccount, when set, makes SC create a ServiceAccount for the workload
 	// (with a ClusterRole holding Rules and a ClusterRoleBinding) and run the pods
 	// as it. Creating cluster-scoped RBAC needs a cluster-admin deployer.

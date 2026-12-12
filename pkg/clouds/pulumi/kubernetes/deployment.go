@@ -308,6 +308,7 @@ func DeploySimpleContainer(ctx *sdk.Context, args Args, opts ...sdk.ResourceOpti
 		}),
 		RollingUpdate:                 lo.If(args.Deployment.RollingUpdate != nil, toRollingUpdateArgs(args.Deployment.RollingUpdate)).Else(nil),
 		SecurityContext:               toPodSecurityContextArgs(args.Deployment.SecurityContext),
+		HostAliases:                   toHostAliasArgs(args.Deployment.HostAliases),
 		Log:                           args.Params.Log,
 		SecretVolumes:                 args.SecretVolumes,
 		SecretVolumeOutputs:           args.SecretVolumeOutputs,
@@ -467,6 +468,22 @@ func toPodSecurityContextArgs(sc *k8s.PodSecurityContext) *corev1.PodSecurityCon
 	}
 	if len(sc.SupplementalGroups) > 0 {
 		res.SupplementalGroups = sdk.ToIntArray(sc.SupplementalGroups)
+	}
+	return res
+}
+
+// toHostAliasArgs maps cloudExtras.hostAliases onto the pod spec. An empty list stays nil, so
+// stacks that do not use it render exactly as before.
+func toHostAliasArgs(aliases []k8s.HostAlias) corev1.HostAliasArray {
+	if len(aliases) == 0 {
+		return nil
+	}
+	res := make(corev1.HostAliasArray, 0, len(aliases))
+	for _, a := range aliases {
+		res = append(res, corev1.HostAliasArgs{
+			Ip:        sdk.String(a.IP),
+			Hostnames: sdk.ToStringArray(a.Hostnames),
+		})
 	}
 	return res
 }
