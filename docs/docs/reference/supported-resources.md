@@ -2495,6 +2495,8 @@ resources:
               - "host all all 0.0.0.0/0 md5"
             initSQL: "CREATE DATABASE myapp;"          # Initial SQL to run (optional)
             installOperator: true                       # Install the operator chart (optional, default true)
+            chartVersion: "2.0.3"                       # Pin the operator Helm chart version (optional, default "2.0.3")
+            secretWaitTimeout: "120s"                   # How long to wait for the root-credentials secret (optional, default "120s")
             storageClass: "local-path"                  # Storage class of the data volumes (optional, cluster default)
             resources:                                  # Requests/limits of every database pod (optional)
               requests: {cpu: 250m, memory: 1Gi}

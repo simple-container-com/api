@@ -5,6 +5,7 @@ package k8s
 
 import (
 	"testing"
+	"time"
 
 	. "github.com/onsi/gomega"
 
@@ -184,5 +185,78 @@ func TestHelmPostgresOperator_InstallOperator(t *testing.T) {
 		cfg, err := ReadHelmPostgresOperatorConfig(&api.Config{Config: map[string]any{"installOperator": true}})
 		Expect(err).ToNot(HaveOccurred())
 		Expect(cfg.Config.(*HelmPostgresOperator).ShouldInstallOperator()).To(BeTrue())
+	})
+}
+
+// TestHelmPostgresOperator_ChartVersionOrDefault pins the default chart version
+// and that an explicit override is honoured.
+func TestHelmPostgresOperator_ChartVersionOrDefault(t *testing.T) {
+	RegisterTestingT(t)
+
+	t.Run("nil returns default", func(t *testing.T) {
+		RegisterTestingT(t)
+		cfg := &HelmPostgresOperator{}
+		Expect(cfg.ChartVersionOrDefault()).To(Equal("2.0.3"))
+	})
+
+	t.Run("explicit override", func(t *testing.T) {
+		RegisterTestingT(t)
+		v := "1.12.0"
+		cfg := &HelmPostgresOperator{ChartVersion: &v}
+		Expect(cfg.ChartVersionOrDefault()).To(Equal("1.12.0"))
+	})
+
+	t.Run("empty string returns default", func(t *testing.T) {
+		RegisterTestingT(t)
+		v := ""
+		cfg := &HelmPostgresOperator{ChartVersion: &v}
+		Expect(cfg.ChartVersionOrDefault()).To(Equal("2.0.3"))
+	})
+
+	t.Run("parsed from config", func(t *testing.T) {
+		RegisterTestingT(t)
+		cfg, err := ReadHelmPostgresOperatorConfig(&api.Config{Config: map[string]any{"chartVersion": "2.1.0"}})
+		Expect(err).ToNot(HaveOccurred())
+		Expect(cfg.Config.(*HelmPostgresOperator).ChartVersionOrDefault()).To(Equal("2.1.0"))
+	})
+}
+
+// TestHelmPostgresOperator_SecretWaitTimeoutOrDefault pins the default timeout
+// and that a valid duration string is parsed.
+func TestHelmPostgresOperator_SecretWaitTimeoutOrDefault(t *testing.T) {
+	RegisterTestingT(t)
+
+	t.Run("nil returns 120s", func(t *testing.T) {
+		RegisterTestingT(t)
+		cfg := &HelmPostgresOperator{}
+		Expect(cfg.SecretWaitTimeoutOrDefault()).To(Equal(120 * time.Second))
+	})
+
+	t.Run("valid duration", func(t *testing.T) {
+		RegisterTestingT(t)
+		d := "5m"
+		cfg := &HelmPostgresOperator{SecretWaitTimeout: &d}
+		Expect(cfg.SecretWaitTimeoutOrDefault()).To(Equal(5 * time.Minute))
+	})
+
+	t.Run("invalid duration falls back to default", func(t *testing.T) {
+		RegisterTestingT(t)
+		d := "not-a-duration"
+		cfg := &HelmPostgresOperator{SecretWaitTimeout: &d}
+		Expect(cfg.SecretWaitTimeoutOrDefault()).To(Equal(120 * time.Second))
+	})
+
+	t.Run("negative duration falls back to default", func(t *testing.T) {
+		RegisterTestingT(t)
+		d := "-10s"
+		cfg := &HelmPostgresOperator{SecretWaitTimeout: &d}
+		Expect(cfg.SecretWaitTimeoutOrDefault()).To(Equal(120 * time.Second))
+	})
+
+	t.Run("parsed from config", func(t *testing.T) {
+		RegisterTestingT(t)
+		cfg, err := ReadHelmPostgresOperatorConfig(&api.Config{Config: map[string]any{"secretWaitTimeout": "3m"}})
+		Expect(err).ToNot(HaveOccurred())
+		Expect(cfg.Config.(*HelmPostgresOperator).SecretWaitTimeoutOrDefault()).To(Equal(3 * time.Minute))
 	})
 }
