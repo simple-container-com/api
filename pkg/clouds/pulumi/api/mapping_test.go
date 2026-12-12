@@ -304,3 +304,47 @@ func TestRegisterComponentSecretEnvMap_EmptyNoOp(t *testing.T) {
 		t.Error("unknown resource type should return nil")
 	}
 }
+
+func TestResolveComponentDefaults_TemplateOverlay(t *testing.T) {
+	base := map[string]any{
+		"maxMemory": float64(512),
+		"env":       map[string]any{"A": "1", "B": "2"},
+		"cloudExtras": map[string]any{
+			"lambdaRoutingType": "function-url",
+			"awsRoles":          []any{"s3:GetObject"},
+		},
+		ComponentTemplateDefaultsKey: map[string]any{
+			"k3s-cloudrun": map[string]any{
+				"maxMemory":   nil,
+				"cloudExtras": nil,
+				"env":         map[string]any{"B": nil, "C": "3"},
+			},
+		},
+	}
+	got := ResolveComponentDefaults(base, "k3s-cloudrun")
+	if _, ok := got[ComponentTemplateDefaultsKey]; ok {
+		t.Fatalf("templateDefaults must not leak into the effective defaults: %v", got)
+	}
+	if _, ok := got["maxMemory"]; ok {
+		t.Errorf("null overlay must delete maxMemory, got %v", got["maxMemory"])
+	}
+	if _, ok := got["cloudExtras"]; ok {
+		t.Errorf("null overlay must delete cloudExtras")
+	}
+	env := got["env"].(map[string]any)
+	if _, ok := env["B"]; ok || env["A"] != "1" || env["C"] != "3" {
+		t.Errorf("env overlay wrong: %v", env)
+	}
+
+	// Other templates, and the empty type, see the base minus the block.
+	for _, tt := range []string{"", "aws-lambda"} {
+		g := ResolveComponentDefaults(base, tt)
+		if g["maxMemory"] != float64(512) || g["cloudExtras"] == nil {
+			t.Errorf("template %q must keep base defaults: %v", tt, g)
+		}
+	}
+	// Input untouched.
+	if _, ok := base[ComponentTemplateDefaultsKey]; !ok || base["maxMemory"] == nil {
+		t.Errorf("input mutated: %v", base)
+	}
+}
