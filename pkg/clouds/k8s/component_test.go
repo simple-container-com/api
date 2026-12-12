@@ -66,3 +66,28 @@ func TestComponentDeploymentDefaultsAndBuildSpec(t *testing.T) {
 	Expect(d.Scale.Replicas).To(Equal(1))
 	Expect(d.StackConfig.Domain).To(BeEmpty())
 }
+
+func TestComponentDeploymentServiceAccount(t *testing.T) {
+	RegisterTestingT(t)
+
+	cfg, err := api.NewComponentConfig(map[string]any{
+		"image": "simplecontainer/sc-component-observatory:latest",
+		"serviceAccount": map[string]any{"rules": []any{
+			map[string]any{"apiGroups": []any{""}, "resources": []any{"pods", "pods/log"}, "verbs": []any{"get", "list"}},
+		}},
+	})
+	Expect(err).NotTo(HaveOccurred())
+
+	d, err := ComponentDeployment("observatory", cfg)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(d.ServiceAccount).NotTo(BeNil())
+	Expect(d.ServiceAccount.Rules).To(Equal([]ServiceAccountRule{
+		{APIGroups: []string{""}, Resources: []string{"pods", "pods/log"}, Verbs: []string{"get", "list"}},
+	}))
+
+	cfg, err = api.NewComponentConfig(map[string]any{"image": "x:1"})
+	Expect(err).NotTo(HaveOccurred())
+	d, err = ComponentDeployment("plain", cfg)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(d.ServiceAccount).To(BeNil())
+}

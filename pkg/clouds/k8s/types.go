@@ -47,6 +47,23 @@ type DeploymentConfig struct {
 
 	// SecurityContext is the pod-level securityContext from cloudExtras (fsGroup etc.).
 	SecurityContext *PodSecurityContext `json:"securityContext,omitempty" yaml:"securityContext,omitempty"`
+
+	// ServiceAccount, when set, makes SC create a ServiceAccount for the workload
+	// (with a ClusterRole holding Rules and a ClusterRoleBinding) and run the pods
+	// as it. Creating cluster-scoped RBAC needs a cluster-admin deployer.
+	ServiceAccount *ServiceAccountConfig `json:"serviceAccount,omitempty" yaml:"serviceAccount,omitempty"`
+}
+
+// ServiceAccountConfig is the RBAC a workload asks SC to create for itself.
+type ServiceAccountConfig struct {
+	Rules []ServiceAccountRule `json:"rules" yaml:"rules"`
+}
+
+// ServiceAccountRule is one RBAC PolicyRule.
+type ServiceAccountRule struct {
+	APIGroups []string `json:"apiGroups" yaml:"apiGroups"`
+	Resources []string `json:"resources" yaml:"resources"`
+	Verbs     []string `json:"verbs" yaml:"verbs"`
 }
 
 type CaddyConfig struct {

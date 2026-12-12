@@ -143,11 +143,14 @@ type SimpleContainerArgs struct {
 
 	Log logger.Logger
 	// ...
-	RollingUpdate        *v1.RollingUpdateDeploymentArgs
-	InitContainers       []corev1.ContainerArgs
-	Containers           []corev1.ContainerArgs
-	SecurityContext      *corev1.PodSecurityContextArgs
-	ServiceAccountName   *sdk.StringOutput
+	RollingUpdate      *v1.RollingUpdateDeploymentArgs
+	InitContainers     []corev1.ContainerArgs
+	Containers         []corev1.ContainerArgs
+	SecurityContext    *corev1.PodSecurityContextArgs
+	ServiceAccountName *sdk.StringOutput
+	// ServiceAccount, when set and ServiceAccountName is not, makes NewSimpleContainer
+	// create the ServiceAccount + ClusterRole + binding and run the pods as it.
+	ServiceAccount       *k8s.ServiceAccountConfig
 	Sidecars             []corev1.ContainerArgs
 	SidecarOutputs       []corev1.ContainerOutput
 	InitContainerOutputs []corev1.ContainerOutput
@@ -328,6 +331,19 @@ func NewSimpleContainer(ctx *sdk.Context, args *SimpleContainerArgs, opts ...sdk
 	// init Jobs need this Output (not GenerateNamespaceName) to land in the
 	// same namespace as the consuming pod under both fresh and migrated state.
 	args.NamespaceNameOutput = namespace.Metadata.Name().Elem()
+
+	if args.ServiceAccountName == nil && args.ServiceAccount != nil && len(args.ServiceAccount.Rules) > 0 {
+		saName := sanitizedDeployment + "-sa"
+		sa, err := NewSimpleServiceAccount(ctx, saName, &SimpleServiceAccountArgs{
+			Name:      saName,
+			Namespace: sanitizedNamespace,
+			Rules:     args.ServiceAccount.Rules,
+		}, append(opts, sdk.DependsOn([]sdk.Resource{namespace}))...)
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed to create service account for %q", args.Deployment)
+		}
+		args.ServiceAccountName = &sa.Name
+	}
 
 	// run pre-processors after namespace is created, but before deployment is created
 	if args.ComputeContext != nil {

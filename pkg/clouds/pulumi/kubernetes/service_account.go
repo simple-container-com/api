@@ -8,6 +8,7 @@ import (
 	metav1 "github.com/pulumi/pulumi-kubernetes/sdk/v4/go/kubernetes/meta/v1"
 	rbacv1 "github.com/pulumi/pulumi-kubernetes/sdk/v4/go/kubernetes/rbac/v1"
 	sdk "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+	"github.com/simple-container-com/api/pkg/clouds/k8s"
 )
 
 type SimpleServiceAccountArgs struct {
@@ -16,6 +17,8 @@ type SimpleServiceAccountArgs struct {
 	Resources []string
 	APIGroups []string
 	Verbs     []string
+	// Rules, when set, replace the single APIGroups/Resources/Verbs rule above.
+	Rules []k8s.ServiceAccountRule
 }
 
 type SimpleServiceAccount struct {
@@ -53,6 +56,14 @@ func NewSimpleServiceAccount(ctx *sdk.Context, name string, args *SimpleServiceA
 	}
 
 	// Define ClusterRole
+	rules := rbacv1.PolicyRuleArray{}
+	for _, r := range args.Rules {
+		rules = append(rules, &rbacv1.PolicyRuleArgs{
+			ApiGroups: sdk.ToStringArray(r.APIGroups),
+			Resources: sdk.ToStringArray(r.Resources),
+			Verbs:     sdk.ToStringArray(r.Verbs),
+		})
+	}
 	apiGroups := args.APIGroups
 	if len(apiGroups) == 0 {
 		apiGroups = []string{"*"}
@@ -63,18 +74,22 @@ func NewSimpleServiceAccount(ctx *sdk.Context, name string, args *SimpleServiceA
 		verbs = []string{"get", "list"}
 	}
 
-	saClusterRole, err := rbacv1.NewClusterRole(ctx, sanitizedName, &rbacv1.ClusterRoleArgs{
-		Metadata: &metav1.ObjectMetaArgs{
-			Name:      sdk.String(sanitizedName),
-			Namespace: serviceAccount.Metadata.Namespace().Elem(),
-		},
-		Rules: rbacv1.PolicyRuleArray{
+	if len(rules) == 0 {
+		rules = rbacv1.PolicyRuleArray{
 			&rbacv1.PolicyRuleArgs{
 				ApiGroups: sdk.ToStringArray(apiGroups),
 				Resources: sdk.ToStringArray(args.Resources),
 				Verbs:     sdk.ToStringArray(verbs),
 			},
+		}
+	}
+
+	saClusterRole, err := rbacv1.NewClusterRole(ctx, sanitizedName, &rbacv1.ClusterRoleArgs{
+		Metadata: &metav1.ObjectMetaArgs{
+			Name:      sdk.String(sanitizedName),
+			Namespace: serviceAccount.Metadata.Namespace().Elem(),
 		},
+		Rules: rules,
 	}, opts...)
 	if err != nil {
 		return nil, err
