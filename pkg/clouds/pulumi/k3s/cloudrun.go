@@ -176,10 +176,18 @@ func k3sCloudrunInStack(ctx *sdk.Context, stack api.Stack, input api.ResourceInp
 	// (it has no CaddyResource).
 	if in.RegistryResource != "" {
 		creds, err := readRegistryFromSibling(input.ToResName(in.RegistryResource), in.RegistryResource, params.ResourceOutputs)
-		if err != nil {
+		switch {
+		case err == nil:
+			kubeRunInput.RegistryCredentials = creds
+		case ctx.DryRun():
+			// A registry created by this very update has published nothing yet, so a
+			// preview cannot know its login. The real update reads it once it exists.
+			params.Log.Warn(ctx.Context(), "registry %q has not published its login yet (preview): %v", in.RegistryResource, err)
+			// Placeholder so the rest of the preview can run; nothing is deployed with it.
+			kubeRunInput.DockerRegistryURL = lo.ToPtr("registry.preview.invalid/" + in.RegistryResource)
+		default:
 			return nil, errors.Wrapf(err, "registry %q for component %q", in.RegistryResource, input.Descriptor.Name)
 		}
-		kubeRunInput.RegistryCredentials = creds
 	}
 	params.Log.Info(ctx.Context(), "Deploying component %q onto k3s cluster %q of this stack", input.Descriptor.Name, in.K3sClusterResource)
 	return pulumiKubernetes.KubeRunWithProvider(ctx, stack, input, params, &kubeRunInput, pulumiKubernetes.ComponentOpts(input, pulumiKubernetes.KubeRunOpts{}))
