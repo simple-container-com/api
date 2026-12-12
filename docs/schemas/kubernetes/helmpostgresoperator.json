@@ -33,6 +33,42 @@
         },
         "type": "array"
       },
+      "resources": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "limits": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "cpu": {
+                "type": "string"
+              },
+              "memory": {
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "requests": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "cpu": {
+                "type": "string"
+              },
+              "memory": {
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "storageClass": {
+        "type": "string"
+      },
       "values": {
         "additionalProperties": {
           "type": [

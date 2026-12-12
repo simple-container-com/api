@@ -96,7 +96,7 @@ func deployOperatorChart[T k8s.HelmOperatorChart](ctx *sdk.Context, stack api.St
 	}
 	opts = append(opts, sdk.DependsOn([]sdk.Resource{ns}))
 
-	values := lo.Assign(chartCfg.Values(), cfg.values)
+	values := mergeHelmValues(chartCfg.Values(), cfg.values)
 	chart, err := helmv4.NewChart(ctx, releaseName, &helmv4.ChartArgs{
 		Chart:   sdk.String(cfg.name),
 		Name:    sdk.String(releaseName),
@@ -249,4 +249,35 @@ func labelsAnnotations(input api.ResourceInput, stack api.Stack) (map[string]str
 		LabelScEnv:   input.StackParams.Environment,
 	}
 	return labels, annotations
+}
+
+// mergeHelmValues merges helm values recursively: maps are merged key by key and, on a clash
+// of leaves, the later argument wins. SC's own values (annotations, labels) used to replace a
+// whole top-level key of the user's `values`, so setting e.g. configKubernetes.* in server.yaml
+// silently dropped either SC's or the user's half.
+func mergeHelmValues(base, override map[string]any) map[string]any {
+	out := make(map[string]any, len(base)+len(override))
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range override {
+		if ov, ok := asValuesMap(v); ok {
+			if bv, ok := asValuesMap(out[k]); ok {
+				out[k] = mergeHelmValues(bv, ov)
+				continue
+			}
+		}
+		out[k] = v
+	}
+	return out
+}
+
+func asValuesMap(v any) (map[string]any, bool) {
+	switch m := v.(type) {
+	case map[string]any:
+		return m, true
+	case k8s.HelmValues:
+		return m, true
+	}
+	return nil, false
 }

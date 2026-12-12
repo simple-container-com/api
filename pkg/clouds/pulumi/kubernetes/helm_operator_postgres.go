@@ -81,6 +81,12 @@ func HelmPostgresOperator(ctx *sdk.Context, stack api.Stack, input api.ResourceI
 			},
 		},
 	}
+	for k, v := range postgresSchedulingSpec(cfg) {
+		instanceSpec["spec"].(fields)[k] = v
+	}
+	if cfg.StorageClass != nil && *cfg.StorageClass != "" {
+		instanceSpec["spec"].(fields)["volume"].(fields)["storageClass"] = sdk.String(*cfg.StorageClass)
+	}
 	if len(cfg.PgHbaEntries) > 0 {
 		instanceSpec["patroni"] = fields{
 			"pg_hba": cfg.PgHbaEntries,
@@ -128,6 +134,35 @@ func HelmPostgresOperator(ctx *sdk.Context, stack api.Stack, input api.ResourceI
 	return &api.ResourceOutput{
 		Ref: instance,
 	}, nil
+}
+
+// postgresSchedulingSpec returns the postgresql CR spec keys that set the resources of the
+// database pods. Pod anti-affinity is an operator-wide setting (chart values
+// configKubernetes.enable_pod_antiaffinity), not a per-cluster one.
+func postgresSchedulingSpec(cfg *k8s.HelmPostgresOperator) map[string]any {
+	spec := map[string]any{}
+	if r := cfg.Resources; r != nil {
+		res := map[string]any{}
+		for key, list := range map[string]*k8s.PostgresResourceList{"requests": r.Requests, "limits": r.Limits} {
+			if list == nil {
+				continue
+			}
+			vals := map[string]any{}
+			if list.CPU != "" {
+				vals["cpu"] = list.CPU
+			}
+			if list.Memory != "" {
+				vals["memory"] = list.Memory
+			}
+			if len(vals) > 0 {
+				res[key] = vals
+			}
+		}
+		if len(res) > 0 {
+			spec["resources"] = res
+		}
+	}
+	return spec
 }
 
 func toPostgresInstanceName(input api.ResourceInput, resName string) string {

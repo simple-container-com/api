@@ -53,6 +53,11 @@ type HelmPostgresOperator struct {
 	PgHbaEntries      []string `json:"pg_hba" yaml:"pg_hba"`
 	InitSQL           *string  `json:"initSQL,omitempty" yaml:"initSQL,omitempty"`
 
+	// StorageClass is the storage class of the data volumes. Empty means the cluster default.
+	StorageClass *string `json:"storageClass,omitempty" yaml:"storageClass,omitempty"`
+	// Resources are the cpu/memory requests and limits of every database pod. Without
+	// requests the pods are BestEffort and the first to be evicted under memory pressure.
+	Resources *PostgresResources `json:"resources,omitempty" yaml:"resources,omitempty"`
 	// InstallOperator turns the operator chart off when false: the resource then
 	// only creates the `postgresql` custom resource (and reads its root secret) in
 	// `namespace`, against an operator that something else installed.
@@ -64,6 +69,17 @@ type HelmPostgresOperator struct {
 	// environment that owns the cluster, and let the others set this to false.
 	// Defaults to true.
 	InstallOperator *bool `json:"installOperator,omitempty" yaml:"installOperator,omitempty"`
+}
+
+// PostgresResources is a Kubernetes-style resource block for the database pods.
+type PostgresResources struct {
+	Requests *PostgresResourceList `json:"requests,omitempty" yaml:"requests,omitempty"`
+	Limits   *PostgresResourceList `json:"limits,omitempty" yaml:"limits,omitempty"`
+}
+
+type PostgresResourceList struct {
+	CPU    string `json:"cpu,omitempty" yaml:"cpu,omitempty"`
+	Memory string `json:"memory,omitempty" yaml:"memory,omitempty"`
 }
 
 // ShouldInstallOperator reports whether the operator chart is part of this resource.

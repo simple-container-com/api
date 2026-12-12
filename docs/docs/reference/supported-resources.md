@@ -2495,7 +2495,23 @@ resources:
               - "host all all 0.0.0.0/0 md5"
             initSQL: "CREATE DATABASE myapp;"          # Initial SQL to run (optional)
             installOperator: true                       # Install the operator chart (optional, default true)
+            storageClass: "local-path"                  # Storage class of the data volumes (optional, cluster default)
+            resources:                                  # Requests/limits of every database pod (optional)
+              requests: {cpu: 250m, memory: 1Gi}
+              limits: {cpu: "1", memory: 2Gi}
 ```
+
+**Spreading the pods over nodes.** Pod anti-affinity is an operator-wide setting, so it goes into
+the chart values (they are merged key by key with the values SC sets itself):
+
+```yaml
+            values:
+              configKubernetes:
+                enable_pod_antiaffinity: true                      # required, not preferred
+                pod_antiaffinity_topology_key: kubernetes.io/hostname   # or topology.kubernetes.io/zone
+```
+
+With it on, a cluster of N instances needs N nodes (or zones); the extra pods stay `Pending`.
 
 **Sharing one cluster between environments.** The operator owns cluster-scoped objects
 (CRDs, ClusterRoles, a PriorityClass), so a second operator release on the same cluster
