@@ -847,6 +847,14 @@ func (b *preEnginePluginBundle) makeComputeProcessorSidecar(cli *scPlugin.Client
 			return nil, errors.Wrapf(err, "plugin %q ComputeProcess(%q)", pluginName, typeToken)
 		}
 
+		// A `${resource:<sibling>.<key>}` in the component's own config (a
+		// kubeconfig for a registration tunnel, say) is a Pulumi output; the
+		// plugin runs on this host mid-plan, so hand it the value when known.
+		componentRawJSON, err = resolveConsumerResourceRefs(ctx.Context(), componentRawJSON, params.ResourceOutputs)
+		if err != nil {
+			return nil, errors.Wrapf(err, "plugin %q ComputeProcess(%q)", pluginName, typeToken)
+		}
+
 		cpVersion, cpCommit, cpRepository := deployIdentity(input)
 		resp, err := cli.ComputeProcess(ctx.Context(), &scpluginv1.ComputeProcessRequest{
 			Header: &scpluginv1.RequestHeader{

@@ -159,6 +159,14 @@ func (p *pulumi) deployStackProgram(stack api.Stack, params api.StackParams, par
 
 		collector := pApi.NewComputeContextCollector(ctx.Context(), p.logger, stack.Name, parentEnv)
 
+		// A client stack provisions no siblings, so a `${resource:<cluster>.kubeconfig}`
+		// reference inside a used resource (a database's Kubernetes provider, a
+		// component's registration tunnel) is resolved from the parent's exports.
+		usesOutputs, err := parentClusterOutputs(ctx, stack, parentEnv, parentFullReference)
+		if err != nil {
+			return errors.Wrapf(err, "failed to read parent cluster outputs for stack %q", stack.Name)
+		}
+
 		// for resources that are listed in "uses" for stack
 		for _, resName := range uses {
 			p.logger.Info(ctx.Context(), "stack uses resource %q from env %q", resName, parentEnv)
@@ -172,6 +180,8 @@ func (p *pulumi) deployStackProgram(stack api.Stack, params api.StackParams, par
 				stackEnv:        params.Environment,
 				parentStackRef:  parentFullReference,
 				usesResource:    true,
+
+				resourceOutputs: usesOutputs,
 			}); err != nil {
 				return errors.Wrapf(err, "failed to process used resource %q for stack %q", resName, stack.Name)
 			}
