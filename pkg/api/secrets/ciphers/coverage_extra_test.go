@@ -163,11 +163,12 @@ func TestParsePublicKey_RejectsCertificate(t *testing.T) {
 	Expect(err).ToNot(HaveOccurred())
 
 	cert := &ssh.Certificate{
-		Key:         subjectKey,
-		Serial:      1,
-		CertType:    ssh.UserCert,
-		KeyId:       "coverage",
-		ValidBefore: ssh.CertTimeInfinity,
+		Key:             subjectKey,
+		Serial:          1,
+		CertType:        ssh.UserCert,
+		KeyId:           "coverage",
+		ValidPrincipals: []string{"coverage"},
+		ValidBefore:     ssh.CertTimeInfinity,
 	}
 	Expect(cert.SignCert(rand.Reader, caSigner)).To(Succeed())
 
