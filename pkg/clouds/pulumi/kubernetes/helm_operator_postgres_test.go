@@ -6,7 +6,11 @@ package kubernetes
 import (
 	"testing"
 
+	sdk "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+
+	"github.com/simple-container-com/api/pkg/api"
 	"github.com/simple-container-com/api/pkg/clouds/k8s"
+	pApi "github.com/simple-container-com/api/pkg/clouds/pulumi/api"
 )
 
 func TestPostgresSchedulingSpec(t *testing.T) {
@@ -52,5 +56,56 @@ func TestMergeHelmValues(t *testing.T) {
 	}
 	if _, ok := user["configKubernetes"].(map[string]any)["custom_pod_annotations"]; ok {
 		t.Fatal("input was mutated")
+	}
+}
+
+func TestPostgresBackup_Env(t *testing.T) {
+	mocks := NewSimpleContainerMocks()
+	outs := pApi.ResourcesOutputs{
+		"bunker-pg-backups": &api.ResourceOutput{Ref: &api.PluginResourceOutput{
+			PluginName: "yandex",
+			Outputs: map[string]api.PluginOutputValue{
+				"bucket-name":       {Value: "bunker-pg-backups--staging"},
+				"bucket-endpoint":   {Value: "https://storage.yandexcloud.net"},
+				"access-key-name":   {Value: "AK"},
+				"access-key-secret": {Value: "SK", Secret: true},
+			},
+		}},
+	}
+	retain := 7
+	cfg := &k8s.PostgresBackup{
+		Bucket:          "${resource:bunker-pg-backups.bucket-name}",
+		Endpoint:        "${resource:bunker-pg-backups.bucket-endpoint}",
+		Region:          "ru-central1",
+		AccessKeyID:     "${resource:bunker-pg-backups.access-key-name}",
+		SecretAccessKey: "${resource:bunker-pg-backups.access-key-secret}",
+		Schedule:        "0 2 * * *",
+		Retain:          &retain,
+	}
+	var envs []any
+	err := sdk.RunErr(func(ctx *sdk.Context) error {
+		var err error
+		envs, _, err = postgresBackup(ctx, cfg, "pg--staging", "default", pApi.ProvisionParams{ResourceOutputs: outs})
+		return err
+	}, sdk.WithMocks("project", "stack", mocks))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	secrets := mocks.InputsFor("kubernetes:core/v1:Secret")
+	if len(secrets) != 1 {
+		t.Fatalf("want one credentials secret, got %d", len(secrets))
+	}
+	raw := secrets[0]["stringData"]
+	if !raw.IsSecret() {
+		t.Fatalf("stringData carrying the secret key must be marked secret")
+	}
+	sd := raw.SecretValue().Element.ObjectValue()
+	if sd["AWS_ACCESS_KEY_ID"].StringValue() != "AK" || sd["AWS_SECRET_ACCESS_KEY"].StringValue() != "SK" {
+		t.Fatalf("credentials not resolved from the bucket resource: %v", sd)
+	}
+
+	if len(envs) != 10 {
+		t.Fatalf("want 10 env entries (3 base + endpoint + no-SSE + region + schedule + retain + 2 creds), got %d", len(envs))
 	}
 }

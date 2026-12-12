@@ -9,6 +9,41 @@
   "schema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "properties": {
+      "backup": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "accessKeyId": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "retain": {
+            "type": "integer"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "secretAccessKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accessKeyId",
+          "bucket",
+          "secretAccessKey"
+        ],
+        "type": "object"
+      },
       "chartVersion": {
         "type": "string"
       },
