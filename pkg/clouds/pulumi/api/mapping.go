@@ -373,6 +373,59 @@ func DeepMergeComponentRaw(defaults, operator map[string]any) map[string]any {
 	return out
 }
 
+// ComponentTemplateDefaultsKey names the optional block inside a plugin's
+// ComponentDefaults that holds defaults for ONE kind of deployTo template:
+//
+//	{ "env": {...}, "templateDefaults": { "k3s-cloudrun": {...} } }
+//
+// A component's base defaults are written for the template it was first built
+// for (a Lambda, say); on another template some of them are wrong — a bucket
+// env var on a cluster that has no AWS bucket — and an operator cannot delete a
+// default, only overwrite it. This block lets the plugin say "on THIS template
+// type, change these", without a per-template registry on the wire.
+const ComponentTemplateDefaultsKey = "templateDefaults"
+
+// ResolveComponentDefaults returns the defaults to merge operator config onto
+// for a component deployed to a template of templateType: the base defaults with
+// the matching templateDefaults entry applied on top, and the templateDefaults
+// block itself removed (it is an instruction to core, never a config key).
+//
+// The entry is deep-merged like operator config (maps merge, lists and scalars
+// replace) except that an explicit null DELETES the base key — the one thing an
+// operator cannot do, and the reason this exists. An empty templateType, or one
+// the block does not name, yields the base defaults. The input is not mutated.
+func ResolveComponentDefaults(defaults map[string]any, templateType string) map[string]any {
+	out := deepCopyAnyMap(defaults)
+	if out == nil {
+		return nil
+	}
+	byTemplate, _ := out[ComponentTemplateDefaultsKey].(map[string]any)
+	delete(out, ComponentTemplateDefaultsKey)
+	if overlay, ok := byTemplate[templateType].(map[string]any); ok && templateType != "" {
+		return mergeWithDeletes(out, overlay)
+	}
+	return out
+}
+
+// mergeWithDeletes is DeepMergeComponentRaw where a nil overlay value removes
+// the key. Mutates and returns base, which the caller owns.
+func mergeWithDeletes(base, overlay map[string]any) map[string]any {
+	for k, v := range overlay {
+		if v == nil {
+			delete(base, k)
+			continue
+		}
+		baseMap, bOk := base[k].(map[string]any)
+		overMap, oOk := v.(map[string]any)
+		if bOk && oOk {
+			base[k] = mergeWithDeletes(baseMap, overMap)
+			continue
+		}
+		base[k] = deepCopyAny(v)
+	}
+	return base
+}
+
 // mergeValue applies the merge rules for a single value pair. Factored
 // out of DeepMergeComponentRaw so recursion on nested maps reuses the
 // same logic.

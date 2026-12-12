@@ -73,5 +73,7 @@ func (componentConfigValidator) MergeDefaults(typeToken string, operatorRaw map[
 	if err := json.Unmarshal(defaultsJSON, &defaults); err != nil {
 		return operatorRaw
 	}
-	return DeepMergeComponentRaw(defaults, operatorRaw)
+	// The deployTo template is not known here, so the per-template block is
+	// dropped rather than applied; validation only reads keys it never touches.
+	return DeepMergeComponentRaw(ResolveComponentDefaults(defaults, ""), operatorRaw)
 }

@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) Simple Container
+
+package k8s
+
+import (
+	"testing"
+
+	. "github.com/onsi/gomega"
+
+	"github.com/simple-container-com/api/pkg/api"
+)
+
+func TestComponentDeployment(t *testing.T) {
+	RegisterTestingT(t)
+
+	cfg, err := api.NewComponentConfig(map[string]any{
+		"deployTo": "k3s-run",
+		"image":    "simplecontainer/sc-component-notifier:latest",
+		"env":      map[string]any{"A": "b"},
+		"secrets":  map[string]any{"SERVICE_JWT_SECRET": "s3"},
+		"ingress":  map[string]any{"hostname": "n.example.com"},
+		"port":     9090,
+		"replicas": 2,
+		"volumes": []any{
+			map[string]any{"name": "data", "mountPath": "/data", "storage": "1Gi"},
+		},
+	})
+	Expect(err).NotTo(HaveOccurred())
+
+	d, err := ComponentDeployment("notifier", cfg)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(d.Containers).To(HaveLen(1))
+	c := d.Containers[0]
+	Expect(c.Name).To(Equal("notifier"))
+	Expect(c.Image.Name).To(Equal("simplecontainer/sc-component-notifier:latest"))
+	Expect(c.Ports).To(Equal([]ContainerPort{{Port: 9090}}))
+	Expect(*c.MainPort).To(Equal(9090))
+	Expect(c.Volumes).To(HaveLen(1))
+	Expect(d.IngressContainer.Name).To(Equal("notifier"))
+	Expect(d.Scale.Replicas).To(Equal(2))
+	Expect(d.StackConfig.Domain).To(Equal("n.example.com"))
+	Expect(d.StackConfig.Env).To(Equal(map[string]string{"A": "b"}))
+	Expect(d.StackConfig.Secrets).To(Equal(map[string]string{"SERVICE_JWT_SECRET": "s3"}))
+}
+
+func TestComponentDeploymentDefaultsAndBuildSpec(t *testing.T) {
+	RegisterTestingT(t)
+
+	cfg, err := api.NewComponentConfig(map[string]any{
+		"image": map[string]any{
+			"dockerfile": "Dockerfile",
+			"context":    ".",
+			"build":      map[string]any{"args": map[string]any{"X": "1"}},
+		},
+	})
+	Expect(err).NotTo(HaveOccurred())
+
+	d, err := ComponentDeployment("backup", cfg)
+	Expect(err).NotTo(HaveOccurred())
+	c := d.Containers[0]
+	Expect(c.Image.Name).To(BeEmpty())
+	Expect(c.Image.Dockerfile).To(Equal("Dockerfile"))
+	Expect(c.Image.Build.Args).To(Equal(map[string]string{"X": "1"}))
+	Expect(*c.MainPort).To(Equal(DefaultComponentPort))
+	Expect(d.Scale.Replicas).To(Equal(1))
+	Expect(d.StackConfig.Domain).To(BeEmpty())
+}

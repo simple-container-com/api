@@ -171,7 +171,7 @@ func (p *pulumi) provisionProgram(stack api.Stack, cfg *api.ConfigFile) func(ctx
 			// the outputs of resources that themselves had dependencies, which
 			// the previous two-bucket split discarded. See
 			// resourceProvisionOrder for what that cost.
-			order, err := resourceProvisionOrder(resources.Resources)
+			order, err := resourceProvisionOrderWith(resources.Resources, componentTemplateDeps(stack, resources.Resources))
 			if err != nil {
 				return errors.Wrapf(err, "failed to order resources of env %q in stack %q", env, stack.Name)
 			}
