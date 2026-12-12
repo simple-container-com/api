@@ -21,6 +21,7 @@ import (
 
 	"github.com/pulumi/pulumi/sdk/v3/go/auto"
 	sdk "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+	"github.com/pulumi/pulumi/sdk/v3/go/pulumi/internals"
 
 	"github.com/simple-container-com/api/pkg/api"
 	"github.com/simple-container-com/api/pkg/api/logger"
@@ -835,6 +836,15 @@ func (b *preEnginePluginBundle) makeComputeProcessorSidecar(cli *scPlugin.Client
 		var templateType string
 		if params.StackDescriptor != nil {
 			templateType = params.StackDescriptor.Type
+		}
+
+		// Siblings such as the Postgres compute processor add their env
+		// from inside an ApplyT on a Pulumi output (the generated password),
+		// so it lands in the collector only once that output resolves.
+		// Drain them before the env crosses to the plugin, or a component
+		// consumer reads an incomplete set.
+		if err := awaitCollectorOutputs(ctx.Context(), collector); err != nil {
+			return nil, errors.Wrapf(err, "plugin %q ComputeProcess(%q)", pluginName, typeToken)
 		}
 
 		cpVersion, cpCommit, cpRepository := deployIdentity(input)
@@ -2396,4 +2406,23 @@ func mergeComponentIntoTemplate(
 		Config:  template.Config,
 		Inherit: template.Inherit,
 	}, nil
+}
+
+// awaitCollectorOutputs resolves every output the compute processors
+// registered on the collector, repeating until no new ones appear (an
+// apply may register further outputs).
+func awaitCollectorOutputs(ctx context.Context, collector pApi.ComputeContextCollector) error {
+	drained := 0
+	for {
+		outs := collector.Outputs()
+		if len(outs) == drained {
+			return nil
+		}
+		for _, o := range outs[drained:] {
+			if _, err := internals.UnsafeAwaitOutput(ctx, o); err != nil {
+				return errors.Wrap(err, "await compute-context output")
+			}
+		}
+		drained = len(outs)
+	}
 }

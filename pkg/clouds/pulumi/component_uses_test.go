@@ -368,6 +368,12 @@ func TestResolveUsedSiblings_Refusals(t *testing.T) {
 // application keeps starting, reads the plugin's value, and nothing in
 // the diff says why.
 func TestMergeConsumerEnvIntoComponentRaw(t *testing.T) {
+	// The guard applies to SC Component publishers; register the test
+	// publisher as one for the duration of this test.
+	prev := pApi.ComponentResourceTypes
+	pApi.ComponentResourceTypes = map[string]struct{}{usesTestResType: {}}
+	t.Cleanup(func() { pApi.ComponentResourceTypes = prev })
+
 	tests := []struct {
 		name        string
 		merged      map[string]any
@@ -429,6 +435,21 @@ func TestMergeConsumerEnvIntoComponentRaw(t *testing.T) {
 			merged:  map[string]any{},
 			plain:   []pApi.ComputeEnvVariable{{Name: "sc_notify_url", ResourceName: "my-notifier"}},
 			wantErr: []string{`inject env variable "sc_notify_url"`},
+		},
+		{
+			// A database sibling's own contract (POSTGRES_*, PG*) is not
+			// a plugin shadowing an application variable; a component
+			// like sc-backup needs it to reach the database.
+			name:   "unprefixed name from a non-component sibling allowed",
+			merged: map[string]any{},
+			plain: []pApi.ComputeEnvVariable{{
+				Name: "POSTGRES_HOST", Value: "pg.ns.svc", ResourceName: "db", ResourceType: "kubernetes-helm-postgres-operator",
+			}},
+			secret: []pApi.ComputeEnvVariable{{
+				Name: "PGPASSWORD", Value: "pw", ResourceName: "db", ResourceType: "kubernetes-helm-postgres-operator",
+			}},
+			wantEnv:     map[string]any{"POSTGRES_HOST": "pg.ns.svc"},
+			wantSecrets: map[string]any{"PGPASSWORD": "pw"},
 		},
 		{
 			// `SC_` alone is a prefix, not a name.
