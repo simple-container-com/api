@@ -9,6 +9,9 @@
   "schema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "properties": {
+      "chartVersion": {
+        "type": "string"
+      },
       "initSQL": {
         "type": "string"
       },
@@ -65,6 +68,9 @@
         },
         "required": [],
         "type": "object"
+      },
+      "secretWaitTimeout": {
+        "type": "string"
       },
       "storageClass": {
         "type": "string"
