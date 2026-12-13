@@ -78,6 +78,13 @@ type pulumi struct {
 	// single-reader assumption as above.
 	deleteCandidates  []renameDeleteCandidate
 	createdURNsByType map[string][]string
+
+	// previewUnknownReplaces counts replaces the engine planned only because a
+	// provider's ID is unknown until apply, and previewChartChildDeletes counts
+	// deletes of helm chart children. Both feed api.PreviewResult.Unresolved; see
+	// unresolvedPreviewOps. Same single-reader assumption as above.
+	previewUnknownReplaces   int
+	previewChartChildDeletes int
 }
 
 func InitPulumiProvisioner(config api.Config, opts ...api.ProvisionerOption) (api.Provisioner, error) {

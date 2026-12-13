@@ -104,6 +104,7 @@ func (p *pulumi) procResourcePreEvent(ctx context.Context, evt events.EngineEven
 	pre := evt.ResourcePreEvent
 	p.recordDestructiveReplace(pre)
 	p.recordPlanStep(pre)
+	p.recordUnresolvedStep(pre)
 	p.logger.Info(ctx, strings.TrimSpace("[%s][pulumi/pre] %s: %s \n %s"), p.contextActionName(ctx), pre.Metadata.URN, pre.Metadata.Op, p.diffSummary(pre.Metadata.DetailedDiff))
 }
 

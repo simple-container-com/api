@@ -992,3 +992,45 @@ func TestRecordDestructiveReplace_LocalCommandPerResource(t *testing.T) {
 		t.Fatalf("a local command with a delete script must stay guarded, got %+v", got)
 	}
 }
+
+func TestUnresolvedPreviewOps_CountsUnknownProviderReplacesAndChartChildDeletes(t *testing.T) {
+	const provURN = "urn:pulumi:fleet::scsmoke::pulumi:providers:kubernetes::caddy-kubeprovider"
+	const chartChild = "urn:pulumi:fleet::scsmoke::kubernetes:helm.sh/v4:Chart$kubernetes:core/v1:Service::pg:ns/pg-operator"
+
+	replace := func(keys []string, newID string) *apitype.ResourcePreEvent {
+		return &apitype.ResourcePreEvent{Metadata: apitype.StepEventMetadata{
+			Op:   apitype.OpReplace,
+			URN:  "urn:pulumi:fleet::scsmoke::kubernetes:core/v1:Namespace::ns",
+			Type: "kubernetes:core/v1:Namespace",
+			Old:  &apitype.StepEventStateMetadata{ID: "live", Provider: provURN + "::d85914e8-7282-41fc-82a9-ae3d49f014a6"},
+			New:  &apitype.StepEventStateMetadata{Provider: provURN + "::" + newID},
+			Keys: keys,
+		}}
+	}
+	del := &apitype.ResourcePreEvent{Metadata: apitype.StepEventMetadata{
+		Op:   apitype.OpDelete,
+		URN:  chartChild,
+		Type: "kubernetes:core/v1:Service",
+		Old:  &apitype.StepEventStateMetadata{ID: "live"},
+	}}
+
+	p := &pulumi{}
+	p.recordUnresolvedStep(replace([]string{"provider"}, pulumiUnknownValue))
+	p.recordUnresolvedStep(replace([]string{"provider"}, pulumiUnknownValue))
+	// A replace with a real forcing key besides the provider is a real replace.
+	p.recordUnresolvedStep(replace([]string{"provider", "metadata"}, pulumiUnknownValue))
+	p.recordUnresolvedStep(del)
+	if got := p.drainUnresolvedPreviewOps(); got["replace"] != 2 || got["delete"] != 1 || len(got) != 2 {
+		t.Fatalf("unexpected unresolved counts: %+v", got)
+	}
+	if got := p.drainUnresolvedPreviewOps(); got != nil {
+		t.Fatalf("drain must clear the counters, got %+v", got)
+	}
+
+	// A chart child delete with no unknown-provider replace beside it is a genuine
+	// removal and must not be excused.
+	p.recordUnresolvedStep(del)
+	if got := p.drainUnresolvedPreviewOps(); got != nil {
+		t.Fatalf("a lone chart child delete was reported as unresolved: %+v", got)
+	}
+}
