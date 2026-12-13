@@ -285,8 +285,10 @@ func DetectPerStackResourcesType(p *PerStackResourcesDescriptor) (*PerStackResou
 		}
 		for resourceName, resource := range resources.Resources {
 			if resource.IsInherited() {
-				if len(resource.Type) > 0 {
-					return p, errors.Errorf("resource %q is inherited, but type is defined for stack %q", resourceName, stackName)
+				// A placeholder may restate the type (ValidateResourceInherit checks it
+				// matches the owner's) but never configures anything: the owner does.
+				if resource.Config.Config != nil {
+					return p, errors.Errorf("resource %q is inherited, but config is defined for stack %q: an `inherit:` placeholder carries nothing but the env it reuses", resourceName, stackName)
 				}
 				continue
 			}
@@ -322,6 +324,9 @@ func DetectPerStackResourcesType(p *PerStackResourcesDescriptor) (*PerStackResou
 			}
 			resources.Resources[resourceName] = resource
 		}
+	}
+	if err := p.ValidateResourceInherit(); err != nil {
+		return nil, err
 	}
 	return p, nil
 }

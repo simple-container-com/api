@@ -107,7 +107,15 @@ func (p *pulumi) processComponentUses(
 	}
 	parentRef := pApi.ExpandStackReference(stack.Name, p.provisionerCfg.Organization, cfg.ProjectName)
 
-	used, err := resolveUsedSiblings(stack.Server.Resources.Resources[env].Resources, env, resName, usedNames)
+	// A sibling declared here as an `inherit:` placeholder stands for the
+	// resource its owner env provisions: hand its owner's descriptor on.
+	siblings := map[string]api.ResourceDescriptor{}
+	for name := range stack.Server.Resources.Resources[env].Resources {
+		if res, _, ok := stack.Server.Resources.ResolveResource(env, name); ok {
+			siblings[name] = res
+		}
+	}
+	used, err := resolveUsedSiblings(siblings, env, resName, usedNames)
 	if err != nil {
 		return nil, err
 	}

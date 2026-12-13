@@ -47,9 +47,14 @@ func (o *parentClusterOutput) PublishedOutputKeys() []string {
 func parentClusterOutputs(ctx *sdk.Context, stack api.Stack, parentEnv, parentStackRef string) (pApi.ResourcesOutputs, error) {
 	resources := stack.Server.Resources.Resources[parentEnv].Resources
 	names := make([]string, 0, len(resources))
-	for name, res := range resources {
-		if res.Type == cfgK3s.ResourceTypeK3sCluster {
+	// owners maps a cluster name to the env that declares it: an `inherit:`
+	// placeholder is read from the env that owns the cluster, because that is
+	// the env its exports are keyed by.
+	owners := map[string]string{}
+	for name := range resources {
+		if res, owner, ok := stack.Server.Resources.ResolveResource(parentEnv, name); ok && res.Type == cfgK3s.ResourceTypeK3sCluster {
 			names = append(names, name)
+			owners[name] = owner
 		}
 	}
 	if len(names) == 0 {
@@ -59,7 +64,7 @@ func parentClusterOutputs(ctx *sdk.Context, stack api.Stack, parentEnv, parentSt
 
 	outs := pApi.ResourcesOutputs{}
 	for _, name := range names {
-		clusterName := fmt.Sprintf("%s--%s", name, parentEnv)
+		clusterName := fmt.Sprintf("%s--%s", name, owners[name])
 		kubeconfig, err := pApi.GetValueFromStack[string](ctx,
 			fmt.Sprintf("%s-uses-kubeconfig", clusterName),
 			parentStackRef,

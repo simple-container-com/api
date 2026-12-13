@@ -79,7 +79,8 @@ func consumerComponents(stack api.Stack, env string) []servedResource {
 func componentResources(stack api.Stack, parentEnv string, names []string) []servedResource {
 	var out []servedResource
 	for _, name := range componentUses(stack, parentEnv, names) {
-		out = append(out, servedResource{name: name, typ: stack.Server.Resources.Resources[parentEnv].Resources[name].Type})
+		res, _, _ := stack.Server.Resources.ResolveResource(parentEnv, name)
+		out = append(out, servedResource{name: name, typ: res.Type})
 	}
 	return out
 }

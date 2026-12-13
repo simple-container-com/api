@@ -105,6 +105,9 @@ func TestDetectPerStackResourcesType_InheritedSkips(t *testing.T) {
 		RegisterTestingT(t)
 		p := &PerStackResourcesDescriptor{
 			Resources: map[string]PerEnvResourcesDescriptor{
+				"base": {Resources: map[string]ResourceDescriptor{
+					"db": {Type: "x:y:z"},
+				}},
 				"prod": {Resources: map[string]ResourceDescriptor{
 					"db": {Inherit: Inherit{Inherit: "base"}},
 				}},
@@ -115,18 +118,34 @@ func TestDetectPerStackResourcesType_InheritedSkips(t *testing.T) {
 		Expect(out).ToNot(BeNil())
 	})
 
-	t.Run("inherited resource with type defined errors", func(t *testing.T) {
+	t.Run("inherited resource with config defined errors", func(t *testing.T) {
 		RegisterTestingT(t)
 		p := &PerStackResourcesDescriptor{
 			Resources: map[string]PerEnvResourcesDescriptor{
+				"base": {Resources: map[string]ResourceDescriptor{"db": {Type: "x:y:z"}}},
 				"prod": {Resources: map[string]ResourceDescriptor{
-					"db": {Type: "x", Inherit: Inherit{Inherit: "base"}},
+					"db": {Config: Config{Config: struct{}{}}, Inherit: Inherit{Inherit: "base"}},
 				}},
 			},
 		}
 		_, err := DetectPerStackResourcesType(p)
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("inherited, but type is defined"))
+		Expect(err.Error()).To(ContainSubstring("inherited, but config is defined"))
+	})
+
+	t.Run("inherited resource restating a different type errors", func(t *testing.T) {
+		RegisterTestingT(t)
+		p := &PerStackResourcesDescriptor{
+			Resources: map[string]PerEnvResourcesDescriptor{
+				"base": {Resources: map[string]ResourceDescriptor{"db": {Type: "x:y:z"}}},
+				"prod": {Resources: map[string]ResourceDescriptor{
+					"db": {Type: "a:b:c", Inherit: Inherit{Inherit: "base"}},
+				}},
+			},
+		}
+		_, err := DetectPerStackResourcesType(p)
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("differs"))
 	})
 }
 

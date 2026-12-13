@@ -23,7 +23,7 @@ const usedComponentsOutput = "sc-used-components"
 func componentUses(stack api.Stack, parentEnv string, uses []string) []string {
 	out := []string{}
 	for _, name := range uses {
-		if res, ok := stack.Server.Resources.Resources[parentEnv].Resources[name]; ok && pApi.IsComponentResourceType(res.Type) {
+		if res, _, ok := stack.Server.Resources.ResolveResource(parentEnv, name); ok && pApi.IsComponentResourceType(res.Type) {
 			out = append(out, name)
 		}
 	}

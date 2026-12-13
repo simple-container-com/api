@@ -291,6 +291,15 @@ type dependencyResourceParams struct {
 }
 
 func (p *pulumi) processResourceDependency(ctx *sdk.Context, stack api.Stack, params api.StackParams, dep dependencyResourceParams) error {
+	// A resource the parent env only declares as an `inherit: <env>` placeholder
+	// is provisioned, and its exports are keyed, by the env that owns it, so
+	// everything below that reads the parent stack goes to that env. The
+	// consumer's own env (dep.stackEnv) is untouched: it stays the tenant identity.
+	depResource, ownerEnv, found := stack.Server.Resources.ResolveResource(dep.resEnv, dep.resName)
+	if found && ownerEnv != dep.resEnv {
+		p.logger.Info(ctx.Context(), "resource %q of env %q is inherited from env %q", dep.resName, dep.resEnv, ownerEnv)
+		dep.resEnv = ownerEnv
+	}
 	resParentStackInfo := &pApi.ParentInfo{
 		StackName:         dep.parentStackName,
 		ParentEnv:         dep.resEnv,
@@ -302,7 +311,6 @@ func (p *pulumi) processResourceDependency(ctx *sdk.Context, stack api.Stack, pa
 	}
 	parentStackParams := params.CopyForParentEnv(dep.resEnv)
 
-	depResource := stack.Server.Resources.Resources[dep.resEnv].Resources[dep.resName]
 	if depResource.Name == "" {
 		depResource.Name = dep.resName
 	}
