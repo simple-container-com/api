@@ -83,7 +83,14 @@ func HelmPostgresOperator(ctx *sdk.Context, stack api.Stack, input api.ResourceI
 			},
 		},
 	}
-	for k, v := range postgresSchedulingSpec(cfg) {
+	if len(cfg.Parameters) > 0 {
+		params := fields{}
+		for k, v := range cfg.Parameters {
+			params[k] = sdk.String(v)
+		}
+		instanceSpec["spec"].(fields)["postgresql"].(fields)["parameters"] = params
+	}
+	for k, v := range postgresSchedulingSpec(cfg, instanceName) {
 		instanceSpec["spec"].(fields)[k] = v
 	}
 	if cfg.StorageClass != nil && *cfg.StorageClass != "" {
@@ -155,10 +162,21 @@ func HelmPostgresOperator(ctx *sdk.Context, stack api.Stack, input api.ResourceI
 }
 
 // postgresSchedulingSpec returns the postgresql CR spec keys that set the resources of the
-// database pods. Pod anti-affinity is an operator-wide setting (chart values
-// configKubernetes.enable_pod_antiaffinity), not a per-cluster one.
-func postgresSchedulingSpec(cfg *k8s.HelmPostgresOperator) map[string]any {
+// database pods and how they spread over nodes. Pod anti-affinity itself is an
+// operator-wide setting (chart values configKubernetes.enable_pod_antiaffinity); the
+// per-cluster equivalent is spreadAcrossNodes, a topologySpreadConstraint.
+func postgresSchedulingSpec(cfg *k8s.HelmPostgresOperator, clusterName string) map[string]any {
 	spec := map[string]any{}
+	if cfg.SpreadAcrossNodes != nil && *cfg.SpreadAcrossNodes {
+		spec["topologySpreadConstraints"] = []any{map[string]any{
+			"maxSkew":           1,
+			"topologyKey":       "kubernetes.io/hostname",
+			"whenUnsatisfiable": "DoNotSchedule",
+			"labelSelector": map[string]any{
+				"matchLabels": map[string]any{"cluster-name": clusterName, "application": "spilo"},
+			},
+		}}
+	}
 	if r := cfg.Resources; r != nil {
 		res := map[string]any{}
 		for key, list := range map[string]*k8s.PostgresResourceList{"requests": r.Requests, "limits": r.Limits} {

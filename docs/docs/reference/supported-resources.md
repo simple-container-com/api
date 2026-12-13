@@ -2501,6 +2501,9 @@ resources:
             resources:                                  # Requests/limits of every database pod (optional)
               requests: {cpu: 250m, memory: 1Gi}
               limits: {cpu: "1", memory: 2Gi}
+            spreadAcrossNodes: true                     # per-cluster topologySpreadConstraint on hostname (optional)
+            parameters:                                 # postgresql.parameters of the cluster (optional)
+              archive_timeout: "5min"
             backup:                                     # WAL-G backups to an S3-compatible bucket (optional)
               bucket: "${resource:pg-backups.bucket-name}"
               endpoint: "${resource:pg-backups.bucket-endpoint}"
@@ -2532,6 +2535,14 @@ the chart values (they are merged key by key with the values SC sets itself):
 ```
 
 With it on, a cluster of N instances needs N nodes (or zones); the extra pods stay `Pending`.
+
+For a per-cluster setting that does not depend on how the operator was installed (for example
+`installOperator: false`), use `spreadAcrossNodes: true`: it adds a `topologySpreadConstraint`
+(`kubernetes.io/hostname`, `maxSkew: 1`, `DoNotSchedule`) selecting only this cluster's pods.
+
+**Postgres settings.** `parameters` is written to `postgresql.parameters` of the cluster. On a quiet
+database WAL is shipped at most every `archive_timeout` (Spilo default 30 min), so that is the RPO of a
+total loss; lower it (e.g. `archive_timeout: "5min"`) to tighten it.
 
 **Sharing one cluster between environments.** The operator owns cluster-scoped objects
 (CRDs, ClusterRoles, a PriorityClass), so a second operator release on the same cluster
