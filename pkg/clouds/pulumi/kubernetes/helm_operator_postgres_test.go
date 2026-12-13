@@ -14,7 +14,7 @@ import (
 )
 
 func TestPostgresSchedulingSpec(t *testing.T) {
-	if got := postgresSchedulingSpec(&k8s.HelmPostgresOperator{}); len(got) != 0 {
+	if got := postgresSchedulingSpec(&k8s.HelmPostgresOperator{}, "pg"); len(got) != 0 {
 		t.Fatalf("empty config must add nothing, got %v", got)
 	}
 	got := postgresSchedulingSpec(&k8s.HelmPostgresOperator{
@@ -22,7 +22,7 @@ func TestPostgresSchedulingSpec(t *testing.T) {
 			Requests: &k8s.PostgresResourceList{CPU: "500m", Memory: "1Gi"},
 			Limits:   &k8s.PostgresResourceList{Memory: "2Gi"},
 		},
-	})
+	}, "pg")
 	res := got["resources"].(map[string]any)
 	if res["requests"].(map[string]any)["cpu"] != "500m" || res["requests"].(map[string]any)["memory"] != "1Gi" {
 		t.Fatalf("requests wrong: %v", res)
@@ -107,5 +107,25 @@ func TestPostgresBackup_Env(t *testing.T) {
 
 	if len(envs) != 10 {
 		t.Fatalf("want 10 env entries (3 base + endpoint + no-SSE + region + schedule + retain + 2 creds), got %d", len(envs))
+	}
+}
+
+func TestPostgresSchedulingSpec_SpreadAcrossNodes(t *testing.T) {
+	on, off := true, false
+	if got := postgresSchedulingSpec(&k8s.HelmPostgresOperator{SpreadAcrossNodes: &off}, "pg"); len(got) != 0 {
+		t.Fatalf("spreadAcrossNodes=false must add nothing, got %v", got)
+	}
+	got := postgresSchedulingSpec(&k8s.HelmPostgresOperator{SpreadAcrossNodes: &on}, "pg--staging")
+	cs := got["topologySpreadConstraints"].([]any)
+	if len(cs) != 1 {
+		t.Fatalf("want one constraint, got %v", cs)
+	}
+	c := cs[0].(map[string]any)
+	if c["topologyKey"] != "kubernetes.io/hostname" || c["whenUnsatisfiable"] != "DoNotSchedule" || c["maxSkew"] != 1 {
+		t.Fatalf("constraint wrong: %v", c)
+	}
+	sel := c["labelSelector"].(map[string]any)["matchLabels"].(map[string]any)
+	if sel["cluster-name"] != "pg--staging" {
+		t.Fatalf("selector must target this cluster only: %v", sel)
 	}
 }

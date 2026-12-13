@@ -65,6 +65,12 @@
       "operatorNamespace": {
         "type": "string"
       },
+      "parameters": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "type": "object"
+      },
       "pg_hba": {
         "items": {
           "type": "string"
@@ -106,6 +112,9 @@
       },
       "secretWaitTimeout": {
         "type": "string"
+      },
+      "spreadAcrossNodes": {
+        "type": "boolean"
       },
       "storageClass": {
         "type": "string"

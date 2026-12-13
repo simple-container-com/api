@@ -63,6 +63,17 @@ type HelmPostgresOperator struct {
 	// Resources are the cpu/memory requests and limits of every database pod. Without
 	// requests the pods are BestEffort and the first to be evicted under memory pressure.
 	Resources *PostgresResources `json:"resources,omitempty" yaml:"resources,omitempty"`
+	// SpreadAcrossNodes keeps the pods of this cluster on different nodes: a
+	// topologySpreadConstraint on kubernetes.io/hostname (maxSkew 1, DoNotSchedule) in the
+	// postgresql CR. Unlike the operator-wide chart value
+	// configKubernetes.enable_pod_antiaffinity, it is per cluster, so it works when the
+	// operator is installed by another environment (installOperator: false). With
+	// DoNotSchedule a 3-instance cluster needs 3 schedulable nodes.
+	SpreadAcrossNodes *bool `json:"spreadAcrossNodes,omitempty" yaml:"spreadAcrossNodes,omitempty"`
+	// Parameters are PostgreSQL settings written to postgresql.parameters of the CR
+	// (e.g. archive_timeout: "5min" to tighten the RPO of a quiet database). Values are
+	// strings, as the operator expects.
+	Parameters map[string]string `json:"parameters,omitempty" yaml:"parameters,omitempty"`
 	// InstallOperator turns the operator chart off when false: the resource then
 	// only creates the `postgresql` custom resource (and reads its root secret) in
 	// `namespace`, against an operator that something else installed.
