@@ -80,6 +80,10 @@ func RegisterProvisionFlags(cmd *cobra.Command, p *api.ProvisionParams) {
 func PrintPreview(pRes *api.PreviewResult) {
 	fmt.Println("=== Stack: " + pRes.StackName)
 	for op, cnt := range pRes.Operations {
+		if unresolved := pRes.Unresolved[op]; unresolved > 0 {
+			fmt.Printf("    %s: %d (of which %d unconfirmed until apply)\n", op, cnt, unresolved)
+			continue
+		}
 		fmt.Printf("    %s: %d\n", op, cnt)
 	}
 	fmt.Println(pRes.Summary)

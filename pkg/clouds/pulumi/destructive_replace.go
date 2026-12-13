@@ -387,3 +387,59 @@ func destructiveReplaceErrorFrom(replaces []destructiveReplace) error {
 	}
 	return &destructiveReplaceError{Replaces: replaces}
 }
+
+// helmChartChildMarker is the URN fragment of a resource a helm v4 Chart
+// component created: `...:helm.sh/v4:Chart$kubernetes:core/v1:Service::name`.
+const helmChartChildMarker = "kubernetes:helm.sh/v4:Chart$"
+
+// recordUnresolvedStep counts the preview steps whose replace/delete verdict is
+// an artifact of values the engine cannot compute before apply.
+//
+// Pulumi's preview summary counts them as real — "9 update, 11 delete, 37
+// replace" for a plan whose apply is "update 9, replace 5" — and an operator
+// reading it cannot tell noise from a genuine replace. The summary stays
+// untouched; these counts ride alongside it in PreviewResult.Unresolved.
+//
+//   - A replace forced only by a provider whose ID is not yet known (see
+//     isUnknownProviderIDOnly): the apply computes the real diff and does not
+//     replace these.
+//   - A delete of a helm chart's child, when the plan also holds such a replace.
+//     The chart's provider is unknown, so the chart cannot be rendered at preview
+//     and its children look removed; the apply renders it and updates them.
+//     Without the unknown provider a chart child delete is a real removal, which
+//     is why it is counted only alongside that evidence.
+func (p *pulumi) recordUnresolvedStep(pre *apitype.ResourcePreEvent) {
+	if pre == nil {
+		return
+	}
+	meta := pre.Metadata
+	switch meta.Op {
+	case apitype.OpReplace:
+		if meta.Old != nil && meta.Old.ID != "" && isUnknownProviderIDOnly(meta) {
+			p.previewUnknownReplaces++
+		}
+	case apitype.OpDelete:
+		if meta.Old != nil && meta.Old.ID != "" && strings.Contains(meta.URN, helmChartChildMarker) {
+			p.previewChartChildDeletes++
+		}
+	}
+}
+
+// drainUnresolvedPreviewOps returns the counts recordUnresolvedStep gathered, keyed
+// by the same operation names as PreviewResult.Operations, and clears them. Nil
+// when nothing was unresolved.
+func (p *pulumi) drainUnresolvedPreviewOps() map[string]int {
+	replaces, deletes := p.previewUnknownReplaces, p.previewChartChildDeletes
+	p.previewUnknownReplaces, p.previewChartChildDeletes = 0, 0
+	out := map[string]int{}
+	if replaces > 0 {
+		out[string(apitype.OpReplace)] = replaces
+	}
+	if replaces > 0 && deletes > 0 {
+		out[string(apitype.OpDelete)] = deletes
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
