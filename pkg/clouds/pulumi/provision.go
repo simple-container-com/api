@@ -152,8 +152,14 @@ func (p *pulumi) provisionProgram(stack api.Stack, cfg *api.ConfigFile) func(ctx
 			}
 		}
 
-		for env, resources := range stack.Server.Resources.Resources {
+		for env, declared := range stack.Server.Resources.Resources {
 			p.logger.Info(ctx.Context(), "configure resources for stack %q in env %q...", stack.Name, env)
+			// `inherit: <env>` placeholders are owned (and provisioned) by the env they
+			// name; provisioning them here too would deploy the same resource twice.
+			resources := declared
+			resources.Resources = lo.OmitBy(declared.Resources, func(_ string, r api.ResourceDescriptor) bool {
+				return r.IsInherited()
+			})
 			collector := pApi.NewComputeContextCollector(ctx.Context(), p.logger, stack.Name, env)
 
 			for resName, resource := range resources.Resources {

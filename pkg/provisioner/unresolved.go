@@ -68,7 +68,7 @@ func (p *provisioner) checkUnresolvedPlaceholders(ctx context.Context, params ap
 		parts = append(parts, tpl)
 	}
 	for _, name := range lo.Uniq(resNames) {
-		if res, ok := envResources.Resources[name]; ok {
+		if res, _, ok := stack.Server.Resources.ResolveResource(parentEnv, name); ok {
 			parts = append(parts, api.ConsumerView(res))
 		}
 	}

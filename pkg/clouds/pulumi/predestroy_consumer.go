@@ -76,14 +76,19 @@ func (p *pulumi) usedResourcesContext(ctx context.Context, stack api.Stack, env 
 		return pdc
 	}
 	parentEnv, _ := deployTemplateName(stack, env)
+	// ownerEnvs: the env that declares each used resource. It differs from
+	// parentEnv for an `inherit:` placeholder, and it is the env the
+	// resource's parent-stack exports are keyed by.
+	ownerEnvs := map[string]string{}
 	for _, name := range names {
-		res, ok := stack.Server.Resources.Resources[parentEnv].Resources[name]
+		res, ownerEnv, ok := stack.Server.Resources.ResolveResource(parentEnv, name)
 		if !ok || !pApi.IsPluginType(res.Type) {
 			continue
 		}
 		if res.Name == "" {
 			res.Name = name
 		}
+		ownerEnvs[res.Name] = ownerEnv
 		pdc.UsedResources = append(pdc.UsedResources, pApi.PreDestroyUsedResource{Descriptor: res})
 	}
 	if len(pdc.UsedResources) == 0 {
@@ -99,8 +104,12 @@ func (p *pulumi) usedResourcesContext(ctx context.Context, stack api.Stack, env 
 		}
 	}
 	for i := range pdc.UsedResources {
-		prefixes := componentOutputPrefixes(parent.StackName, pdc.UsedResources[i].Descriptor.Name, parentEnv, env)
-		pdc.UsedResources[i].ParentStack = parent
+		name := pdc.UsedResources[i].Descriptor.Name
+		ownerEnv := ownerEnvs[name]
+		prefixes := componentOutputPrefixes(parent.StackName, name, ownerEnv, env)
+		resParent := *parent
+		resParent.ParentEnv = ownerEnv
+		pdc.UsedResources[i].ParentStack = &resParent
 		pdc.UsedResources[i].ParentOutputs = lo.PickBy(outs, func(k string, _ auto.OutputValue) bool {
 			return lo.SomeBy(prefixes, func(p string) bool { return strings.HasPrefix(k, p) })
 		})
