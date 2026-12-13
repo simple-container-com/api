@@ -74,6 +74,7 @@ func TestReadHelmPostgresOperatorConfig(t *testing.T) {
 		"version":           "15",
 		"pg_hba":            []string{"host all all 0.0.0.0/0 md5"},
 		"initSQL":           "CREATE EXTENSION pgcrypto;",
+		"initImage":         "cr.example/postgres:18-alpine",
 		"values":            map[string]any{"foo": "bar"},
 	}}
 
@@ -97,6 +98,8 @@ func TestReadHelmPostgresOperatorConfig(t *testing.T) {
 	Expect(pg.PgHbaEntries).To(ConsistOf("host all all 0.0.0.0/0 md5"))
 	Expect(pg.InitSQL).ToNot(BeNil())
 	Expect(*pg.InitSQL).To(Equal("CREATE EXTENSION pgcrypto;"))
+	Expect(pg.InitImage).ToNot(BeNil())
+	Expect(*pg.InitImage).To(Equal("cr.example/postgres:18-alpine"))
 	Expect(pg.Values()).To(HaveKey("foo"))
 }
 

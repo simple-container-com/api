@@ -35,7 +35,16 @@ type InitDbUserJobArgs struct {
 	Host      string
 	Port      string
 	InitSQL   string
+	// InitImage overrides db.DefaultInitImage. It must contain sh and psql.
+	InitImage string
 	Opts      []sdk.ResourceOption
+}
+
+func initImageOrDefault(image string) string {
+	if image == "" {
+		return db.DefaultInitImage
+	}
+	return image
 }
 
 type InitUserJob struct {
@@ -84,7 +93,7 @@ func NewPostgresInitDbUserJob(ctx *sdk.Context, stackName string, args InitDbUse
 				},
 			},
 		},
-		Image: sdk.String("alpine:latest"),
+		Image: sdk.String(initImageOrDefault(args.InitImage)),
 		Name:  sdk.String("job"),
 	}
 

@@ -154,6 +154,7 @@ func HelmPostgresOperator(ctx *sdk.Context, stack api.Stack, input api.ResourceI
 			return rootURL
 		}))
 		ctx.Export(toPostgresInitSQLExport(instanceName), sdk.ToSecret(sdk.String(lo.FromPtr(cfg.InitSQL))))
+		ctx.Export(toPostgresInitImageExport(instanceName), sdk.String(lo.FromPtr(cfg.InitImage)))
 	}
 
 	return &api.ResourceOutput{
@@ -219,6 +220,10 @@ func toPostgresRootURLExport(resName string) string {
 
 func toPostgresInitSQLExport(resName string) string {
 	return fmt.Sprintf("%s-pg-init-sql", resName)
+}
+
+func toPostgresInitImageExport(resName string) string {
+	return fmt.Sprintf("%s-pg-init-image", resName)
 }
 
 // waitForPostgresCfg configures the Postgres readiness wait loop.
