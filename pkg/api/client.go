@@ -431,6 +431,11 @@ type PreviewResult struct {
 	StackName  string         `json:"stackName" yaml:"stackName"`
 	Summary    string         `json:"summary" yaml:"summary"`
 	Operations map[string]int `json:"operations" yaml:"operations"`
+	// Unresolved is how many of Operations' replace/delete are artifacts of values
+	// the engine cannot compute before apply (an unknown provider ID, the helm chart
+	// children behind it). They are still counted in Operations; the apply usually
+	// does not perform them. Nil when there are none.
+	Unresolved map[string]int `json:"unresolved,omitempty" yaml:"unresolved,omitempty"`
 }
 
 type OutputsResult struct {
