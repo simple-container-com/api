@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) Simple Container
 
-package k3s
+package kubernetes
 
 import (
 	"errors"
@@ -10,7 +10,6 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/simple-container-com/api/pkg/api"
-	pulumiKubernetes "github.com/simple-container-com/api/pkg/clouds/pulumi/kubernetes"
 )
 
 // fakeParent serves outputs by name, the way GetValueFromStack does: an output that
@@ -27,12 +26,12 @@ func TestReadRegistryFromParentFull(t *testing.T) {
 
 	const reg = "ru-registry--prod"
 	secretReads := map[string]bool{}
-	creds, err := readRegistryFromParent(reg, fakeParent(map[string]string{
-		pulumiKubernetes.ToRegistryUrlExport(reg):          "cr.example.ru/abc",
-		pulumiKubernetes.ToRegistryUsernameExport(reg):     "json_key",
-		pulumiKubernetes.ToRegistryPasswordExport(reg):     "push-secret",
-		pulumiKubernetes.ToRegistryPullUsernameExport(reg): "json_key",
-		pulumiKubernetes.ToRegistryPullPasswordExport(reg): "pull-secret",
+	creds, err := ReadRegistryFromParent(reg, fakeParent(map[string]string{
+		ToRegistryUrlExport(reg):          "cr.example.ru/abc",
+		ToRegistryUsernameExport(reg):     "json_key",
+		ToRegistryPasswordExport(reg):     "push-secret",
+		ToRegistryPullUsernameExport(reg): "json_key",
+		ToRegistryPullPasswordExport(reg): "pull-secret",
 	}, secretReads))
 	Expect(err).ToNot(HaveOccurred())
 
@@ -42,17 +41,17 @@ func TestReadRegistryFromParentFull(t *testing.T) {
 	Expect(*creds.DockerRegistryPullPassword).To(Equal("pull-secret"))
 
 	// Passwords must be read as secrets; usernames and the URL need not be.
-	Expect(secretReads[pulumiKubernetes.ToRegistryPasswordExport(reg)]).To(BeTrue())
-	Expect(secretReads[pulumiKubernetes.ToRegistryPullPasswordExport(reg)]).To(BeTrue())
-	Expect(secretReads[pulumiKubernetes.ToRegistryUrlExport(reg)]).To(BeFalse())
+	Expect(secretReads[ToRegistryPasswordExport(reg)]).To(BeTrue())
+	Expect(secretReads[ToRegistryPullPasswordExport(reg)]).To(BeTrue())
+	Expect(secretReads[ToRegistryUrlExport(reg)]).To(BeFalse())
 }
 
 func TestReadRegistryFromParentURLOnly(t *testing.T) {
 	RegisterTestingT(t)
 
 	const reg = "open-registry"
-	creds, err := readRegistryFromParent(reg, fakeParent(map[string]string{
-		pulumiKubernetes.ToRegistryUrlExport(reg): "registry.example.ru/forge",
+	creds, err := ReadRegistryFromParent(reg, fakeParent(map[string]string{
+		ToRegistryUrlExport(reg): "registry.example.ru/forge",
 	}, map[string]bool{}))
 	Expect(err).ToNot(HaveOccurred())
 	Expect(*creds.DockerRegistryURL).To(Equal("registry.example.ru/forge"))
@@ -63,25 +62,25 @@ func TestReadRegistryFromParentURLOnly(t *testing.T) {
 func TestReadRegistryFromParentMissingURLIsAnError(t *testing.T) {
 	RegisterTestingT(t)
 
-	_, err := readRegistryFromParent("ghost", fakeParent(map[string]string{}, map[string]bool{}))
+	_, err := ReadRegistryFromParent("ghost", fakeParent(map[string]string{}, map[string]bool{}))
 	Expect(err).To(HaveOccurred())
-	Expect(err.Error()).To(ContainSubstring(pulumiKubernetes.ToRegistryUrlExport("ghost")))
+	Expect(err.Error()).To(ContainSubstring(ToRegistryUrlExport("ghost")))
 }
 
 func TestReadRegistryFromParentHalfAPairIsAnError(t *testing.T) {
 	RegisterTestingT(t)
 
 	const reg = "half"
-	_, err := readRegistryFromParent(reg, fakeParent(map[string]string{
-		pulumiKubernetes.ToRegistryUrlExport(reg):      "r.example.ru",
-		pulumiKubernetes.ToRegistryUsernameExport(reg): "robot",
+	_, err := ReadRegistryFromParent(reg, fakeParent(map[string]string{
+		ToRegistryUrlExport(reg):      "r.example.ru",
+		ToRegistryUsernameExport(reg): "robot",
 	}, map[string]bool{}))
 	Expect(err).To(HaveOccurred())
 	Expect(err.Error()).To(ContainSubstring("exported together"))
 
-	_, err = readRegistryFromParent(reg, fakeParent(map[string]string{
-		pulumiKubernetes.ToRegistryUrlExport(reg):          "r.example.ru",
-		pulumiKubernetes.ToRegistryPullPasswordExport(reg): "p",
+	_, err = ReadRegistryFromParent(reg, fakeParent(map[string]string{
+		ToRegistryUrlExport(reg):          "r.example.ru",
+		ToRegistryPullPasswordExport(reg): "p",
 	}, map[string]bool{}))
 	Expect(err).To(HaveOccurred())
 }
@@ -89,7 +88,7 @@ func TestReadRegistryFromParentHalfAPairIsAnError(t *testing.T) {
 func TestReadRegistryFromParentPropagatesReadErrors(t *testing.T) {
 	RegisterTestingT(t)
 
-	_, err := readRegistryFromParent("x", func(string, bool) (string, error) { return "", errors.New("state backend down") })
+	_, err := ReadRegistryFromParent("x", func(string, bool) (string, error) { return "", errors.New("state backend down") })
 	Expect(err).To(HaveOccurred())
 	Expect(err.Error()).To(ContainSubstring("state backend down"))
 }
@@ -99,11 +98,11 @@ func TestReadRegistryFromParentPropagatesReadErrors(t *testing.T) {
 func TestRegistryExportNamesArePinned(t *testing.T) {
 	RegisterTestingT(t)
 
-	Expect(pulumiKubernetes.ToRegistryUrlExport("r--prod")).To(Equal("r--prod-registry-url"))
-	Expect(pulumiKubernetes.ToRegistryUsernameExport("r--prod")).To(Equal("r--prod-registry-username"))
-	Expect(pulumiKubernetes.ToRegistryPasswordExport("r--prod")).To(Equal("r--prod-registry-password"))
-	Expect(pulumiKubernetes.ToRegistryPullUsernameExport("r--prod")).To(Equal("r--prod-registry-pull-username"))
-	Expect(pulumiKubernetes.ToRegistryPullPasswordExport("r--prod")).To(Equal("r--prod-registry-pull-password"))
+	Expect(ToRegistryUrlExport("r--prod")).To(Equal("r--prod-registry-url"))
+	Expect(ToRegistryUsernameExport("r--prod")).To(Equal("r--prod-registry-username"))
+	Expect(ToRegistryPasswordExport("r--prod")).To(Equal("r--prod-registry-password"))
+	Expect(ToRegistryPullUsernameExport("r--prod")).To(Equal("r--prod-registry-pull-username"))
+	Expect(ToRegistryPullPasswordExport("r--prod")).To(Equal("r--prod-registry-pull-password"))
 }
 
 func siblingRegistry(reg string, outs map[string]api.PluginOutputValue) map[string]*api.ResourceOutput {
@@ -118,12 +117,12 @@ func TestReadRegistryFromSibling(t *testing.T) {
 	RegisterTestingT(t)
 
 	const reg = "registry--staging"
-	creds, err := readRegistryFromSibling(reg, "registry", siblingRegistry(reg, map[string]api.PluginOutputValue{
-		pulumiKubernetes.ToRegistryUrlExport(reg):          {Value: "cr.yandex/crp1"},
-		pulumiKubernetes.ToRegistryUsernameExport(reg):     {Value: "json_key"},
-		pulumiKubernetes.ToRegistryPasswordExport(reg):     {Value: "push-doc", Secret: true},
-		pulumiKubernetes.ToRegistryPullUsernameExport(reg): {Value: "json_key"},
-		pulumiKubernetes.ToRegistryPullPasswordExport(reg): {Value: "pull-doc", Secret: true},
+	creds, err := ReadRegistryFromSibling(reg, "registry", siblingRegistry(reg, map[string]api.PluginOutputValue{
+		ToRegistryUrlExport(reg):          {Value: "cr.yandex/crp1"},
+		ToRegistryUsernameExport(reg):     {Value: "json_key"},
+		ToRegistryPasswordExport(reg):     {Value: "push-doc", Secret: true},
+		ToRegistryPullUsernameExport(reg): {Value: "json_key"},
+		ToRegistryPullPasswordExport(reg): {Value: "pull-doc", Secret: true},
 	}))
 	Expect(err).ToNot(HaveOccurred())
 	Expect(*creds.DockerRegistryURL).To(Equal("cr.yandex/crp1"))
@@ -134,7 +133,7 @@ func TestReadRegistryFromSibling(t *testing.T) {
 func TestReadRegistryFromSiblingPublishedNothingIsAnError(t *testing.T) {
 	RegisterTestingT(t)
 
-	_, err := readRegistryFromSibling("registry--staging", "registry", siblingRegistry("registry--staging", map[string]api.PluginOutputValue{}))
+	_, err := ReadRegistryFromSibling("registry--staging", "registry", siblingRegistry("registry--staging", map[string]api.PluginOutputValue{}))
 	Expect(err).To(HaveOccurred())
 	Expect(err.Error()).To(ContainSubstring("registry-url"))
 }
@@ -142,6 +141,6 @@ func TestReadRegistryFromSiblingPublishedNothingIsAnError(t *testing.T) {
 func TestReadRegistryFromSiblingNotProvisionedIsAnError(t *testing.T) {
 	RegisterTestingT(t)
 
-	_, err := readRegistryFromSibling("registry--staging", "registry", map[string]*api.ResourceOutput{})
+	_, err := ReadRegistryFromSibling("registry--staging", "registry", map[string]*api.ResourceOutput{})
 	Expect(err).To(HaveOccurred())
 }

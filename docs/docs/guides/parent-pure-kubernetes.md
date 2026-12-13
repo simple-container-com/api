@@ -151,6 +151,11 @@ templates:
       # Clients are not on HTTPS yet: no HSTS, and the ingress keeps the HTTP→HTTPS
       # redirect. This is NOT "TLS off" — see `originTls` for that. (Was `useSSL`.)
       clientTls: false
+      # Instead of the three `dockerRegistry*` lines, mutually exclusive with them: name a
+      # container-registry resource of this parent stack and its URL and credentials are
+      # read from the stack's outputs. In an env that reuses a registry another env
+      # provisions, declare it there as `<name>: {inherit: <env>}`.
+      # registryResource: my-registry
 
 # Infrastructure resources provisioned inside Kubernetes
 resources:
