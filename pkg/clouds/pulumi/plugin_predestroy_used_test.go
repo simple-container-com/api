@@ -200,3 +200,20 @@ func TestRunPreDestroyHooks_NotOnPreview(t *testing.T) {
 	runPreDestroyHooks(false, hooks, auto.Stack{})
 	Expect(calls).To(Equal(1))
 }
+
+func TestResolvePreDestroyRefs_KubeconfigRefComesFromParentExport(t *testing.T) {
+	RegisterTestingT(t)
+	desc := pdComponent("my-comp", pdCompType)
+	desc.Config.Config.(*api.PluginFieldConfig).Raw["registrationKubeconfig"] = "${resource:my-cluster.kubeconfig}"
+	desc.Config.Config.(*api.PluginFieldConfig).Raw["other"] = "${resource:my-cluster.endpoint}"
+	outs := auto.OutputMap{"my-cluster--staging-kubeconfig": {Value: "apiVersion: v1", Secret: true}}
+
+	got := resolvePreDestroyRefs(desc, "staging", outs).Config.Config.(*api.PluginFieldConfig).Raw
+	Expect(got["registrationKubeconfig"]).To(Equal("apiVersion: v1"))
+	Expect(got["other"]).To(Equal("${resource:my-cluster.endpoint}"), "only the kubeconfig has a parent export")
+	Expect(got["signingKey"]).To(Equal("tenant-key"))
+	Expect(desc.Config.Config.(*api.PluginFieldConfig).Raw["registrationKubeconfig"]).To(Equal("${resource:my-cluster.kubeconfig}"), "the shared descriptor must not be mutated")
+
+	missing := resolvePreDestroyRefs(desc, "prod", outs).Config.Config.(*api.PluginFieldConfig).Raw
+	Expect(missing["registrationKubeconfig"]).To(Equal("${resource:my-cluster.kubeconfig}"))
+}
