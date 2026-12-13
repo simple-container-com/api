@@ -292,6 +292,9 @@ func ToKubernetesRunConfig(tpl any, composeCfg compose.Config, stackCfg *api.Sta
 	if err := templateCfg.ValidateTls(); err != nil {
 		return nil, err
 	}
+	if err := templateCfg.ValidateRegistry(); err != nil {
+		return nil, err
+	}
 	if err := stackCfg.LBConfig.ValidateTls(); err != nil {
 		return nil, err
 	}

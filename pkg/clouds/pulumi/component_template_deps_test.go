@@ -8,6 +8,7 @@ import (
 
 	"github.com/simple-container-com/api/pkg/api"
 	cfgK3s "github.com/simple-container-com/api/pkg/clouds/k3s"
+	"github.com/simple-container-com/api/pkg/clouds/k8s"
 )
 
 func TestComponentTemplateDeps_OrdersComponentAfterCluster(t *testing.T) {
@@ -53,5 +54,19 @@ func TestComponentTemplateDeps_OrdersComponentAfterRegistry(t *testing.T) {
 	}
 	if pos["zz-registry"] > pos["aa-notifier"] || pos["cluster"] > pos["aa-notifier"] {
 		t.Fatalf("order = %v", order)
+	}
+}
+
+func TestComponentTemplateDeps_KubernetesCloudrunRegistry(t *testing.T) {
+	stack := api.Stack{Server: api.ServerDescriptor{Templates: map[string]api.StackDescriptor{
+		"kube-run": {Type: k8s.TemplateTypeKubernetesCloudrun, Config: api.Config{Config: &k8s.CloudrunTemplate{RegistryResource: "zz-registry"}}},
+	}}}
+	resources := map[string]api.ResourceDescriptor{
+		"aa-notifier": {Type: "sc-notifier", Config: api.Config{Config: &api.PluginFieldConfig{Raw: map[string]any{"deployTo": "kube-run"}}}},
+		"zz-registry": {Type: "yc-container-registry", Config: api.Config{Config: &api.PluginFieldConfig{Raw: map[string]any{}}}},
+	}
+	deps := componentTemplateDeps(stack, resources)
+	if got := deps["aa-notifier"]; len(got) != 1 || got[0] != "zz-registry" {
+		t.Fatalf("deps = %v", deps)
 	}
 }

@@ -6,6 +6,7 @@ package pulumi
 import (
 	"github.com/simple-container-com/api/pkg/api"
 	cfgK3s "github.com/simple-container-com/api/pkg/clouds/k3s"
+	"github.com/simple-container-com/api/pkg/clouds/k8s"
 )
 
 // componentTemplateDeps returns, per Component resource, the cluster resource its
@@ -29,6 +30,9 @@ func componentTemplateDeps(stack api.Stack, resources map[string]api.ResourceDes
 		tpl, ok := stack.Server.Templates[tplName]
 		if !ok {
 			continue
+		}
+		if kubeTpl, ok := tpl.Config.Config.(*k8s.CloudrunTemplate); ok && kubeTpl.RegistryResource != "" {
+			out[name] = append(out[name], kubeTpl.RegistryResource)
 		}
 		if k3sTpl, ok := tpl.Config.Config.(*cfgK3s.K3sCloudrunTemplate); ok {
 			if k3sTpl.K3sClusterResource != "" {

@@ -157,6 +157,21 @@ func KubeRun(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, params 
 		return nil, errors.Errorf("failed to convert kubernetes run config for %q", input.Descriptor.Type)
 	}
 
+	if err := kubeRunInput.ValidateRegistry(); err != nil {
+		return nil, errors.Wrapf(err, "invalid %s template config", k8s.TemplateTypeKubernetesCloudrun)
+	}
+	if kubeRunInput.RegistryResource != "" {
+		// Work on a copy: the descriptor's config is shared, and the credentials read
+		// here must not leak into it.
+		in := *kubeRunInput
+		creds, err := resolveRegistryResource(ctx, stack, input, params, in.RegistryResource)
+		if err != nil {
+			return nil, err
+		}
+		in.RegistryCredentials = creds
+		kubeRunInput = &in
+	}
+
 	return KubeRunWithProvider(ctx, stack, input, params, kubeRunInput, ComponentOpts(input, KubeRunOpts{}))
 }
 
