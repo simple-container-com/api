@@ -546,6 +546,28 @@
       "externalTrafficPolicy": {
         "type": "string"
       },
+      "hostAliases": {
+        "items": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "hostnames": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "ip": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "hostnames",
+            "ip"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
       "livenessProbe": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {
