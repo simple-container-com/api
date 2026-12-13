@@ -162,7 +162,7 @@ func (p *pulumi) deployStackProgram(stack api.Stack, params api.StackParams, par
 		// A client stack provisions no siblings, so a `${resource:<cluster>.kubeconfig}`
 		// reference inside a used resource (a database's Kubernetes provider, a
 		// component's registration tunnel) is resolved from the parent's exports.
-		usesOutputs, err := parentClusterOutputs(ctx, stack, parentEnv, parentFullReference)
+		usesOutputs, err := parentClusterOutputs(ctx, stack, parentEnv, parentFullReference, uses...)
 		if err != nil {
 			return errors.Wrapf(err, "failed to read parent cluster outputs for stack %q", stack.Name)
 		}

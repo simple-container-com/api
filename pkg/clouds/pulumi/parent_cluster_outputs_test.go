@@ -113,3 +113,43 @@ func TestParentClusterOutputs_NoClusterOrNoExport(t *testing.T) {
 	}, sdk.WithMocks("project", "stack", &parentExportMocks{exports: map[string]string{}}))
 	Expect(err).ToNot(HaveOccurred())
 }
+
+// A production client stack `uses:` a Component that production only declares as
+// `inherit: staging`. The Component is configured by staging, so the cluster its
+// `${resource:<cluster>.kubeconfig}` names is staging's, and is read from the
+// staging-keyed export.
+func TestParentClusterOutputs_ReadsClusterOfInheritedUse(t *testing.T) {
+	RegisterTestingT(t)
+	stack := api.Stack{Server: api.ServerDescriptor{Resources: api.PerStackResourcesDescriptor{
+		Resources: map[string]api.PerEnvResourcesDescriptor{
+			"staging": {Resources: map[string]api.ResourceDescriptor{
+				"bunker-cluster": {Type: cfgK3s.ResourceTypeK3sCluster},
+				"notifier":       {Type: "sc-component-notifier:notifier:Notifier"},
+			}},
+			"production": {Resources: map[string]api.ResourceDescriptor{
+				"notifier": {Inherit: api.Inherit{Inherit: "staging"}},
+			}},
+		},
+	}}}
+
+	var has map[string]bool
+	err := sdk.RunErr(func(ctx *sdk.Context) error {
+		outs, err := parentClusterOutputs(ctx, stack, "production", "org/proj/parent--production")
+		Expect(err).ToNot(HaveOccurred())
+		Expect(outs).To(BeNil(), "without a `uses:` of an inherited resource production owns no cluster")
+
+		outs, err = parentClusterOutputs(ctx, stack, "production", "org/proj/parent--production", "notifier")
+		if err != nil {
+			return err
+		}
+		has = map[string]bool{}
+		for name := range outs {
+			has[name] = true
+		}
+		return nil
+	}, sdk.WithMocks("project", "stack", &parentExportMocks{
+		exports: map[string]string{"bunker-cluster--staging-kubeconfig": "apiVersion: v1"},
+	}))
+	Expect(err).ToNot(HaveOccurred())
+	Expect(has).To(Equal(map[string]bool{"bunker-cluster": true}))
+}

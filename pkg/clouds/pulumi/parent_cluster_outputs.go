@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"github.com/pkg/errors"
+	"github.com/samber/lo"
 
 	sdk "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 
@@ -44,17 +45,31 @@ func (o *parentClusterOutput) PublishedOutputKeys() []string {
 // parentClusterOutputs builds ResourcesOutputs for the k3s-cluster resources
 // declared in the parent's environment, from the parent stack's exports. It is
 // for the client-stack `uses:` path only.
-func parentClusterOutputs(ctx *sdk.Context, stack api.Stack, parentEnv, parentStackRef string) (pApi.ResourcesOutputs, error) {
-	resources := stack.Server.Resources.Resources[parentEnv].Resources
-	names := make([]string, 0, len(resources))
-	// owners maps a cluster name to the env that declares it: an `inherit:`
-	// placeholder is read from the env that owns the cluster, because that is
-	// the env its exports are keyed by.
+//
+// A used resource that parentEnv only declares as an `inherit:` placeholder is
+// configured by its owner env, so a `${resource:<cluster>.kubeconfig}` inside
+// it names a cluster of that env. The clusters of those owner envs are
+// therefore read too; the parent env's own cluster wins a name clash.
+func parentClusterOutputs(ctx *sdk.Context, stack api.Stack, parentEnv, parentStackRef string, uses ...string) (pApi.ResourcesOutputs, error) {
+	envs := []string{parentEnv}
+	for _, name := range uses {
+		if _, owner, ok := stack.Server.Resources.ResolveResource(parentEnv, name); ok && !lo.Contains(envs, owner) {
+			envs = append(envs, owner)
+		}
+	}
+	names := []string{}
+	// owners maps a cluster name to the env that declares it; the cluster's
+	// exports are keyed by that env.
 	owners := map[string]string{}
-	for name := range resources {
-		if res, owner, ok := stack.Server.Resources.ResolveResource(parentEnv, name); ok && res.Type == cfgK3s.ResourceTypeK3sCluster {
-			names = append(names, name)
-			owners[name] = owner
+	for _, env := range envs {
+		for name := range stack.Server.Resources.Resources[env].Resources {
+			if _, taken := owners[name]; taken {
+				continue
+			}
+			if res, owner, ok := stack.Server.Resources.ResolveResource(env, name); ok && res.Type == cfgK3s.ResourceTypeK3sCluster {
+				names = append(names, name)
+				owners[name] = owner
+			}
 		}
 	}
 	if len(names) == 0 {
