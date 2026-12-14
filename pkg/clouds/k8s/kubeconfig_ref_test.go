@@ -9,6 +9,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/simple-container-com/api/pkg/api"
+	"github.com/simple-container-com/api/pkg/clouds/caddy"
 )
 
 // The dependency edge is the whole point: it is what makes the provisioner run
@@ -83,6 +84,62 @@ func TestReaders_RefuseMalformedKubeconfigRef(t *testing.T) {
 	Expect(err).ToNot(HaveOccurred())
 	_, err = CaddyReadConfig(&api.Config{Config: &CaddyResource{
 		KubernetesConfig: &KubernetesConfig{Kubeconfig: "${resource:my-k3s.kubeconfig}"},
+	}})
+	Expect(err).ToNot(HaveOccurred())
+}
+
+// A certificate store that names a bucket resource orders the Caddy after that
+// bucket too, alongside the cluster — the bucket's outputs are only in
+// ProvisionParams.ResourceOutputs if it was provisioned first.
+func TestCaddyResource_DependsOnTheCertificateStoresResources(t *testing.T) {
+	RegisterTestingT(t)
+
+	cfg := &CaddyResource{
+		KubernetesConfig: &KubernetesConfig{Kubeconfig: "${resource:my-k3s.kubeconfig}"},
+		CaddyConfig: &CaddyConfig{AcmeStorage: &caddy.AcmeStorage{
+			Bucket:        "${resource:acme.acme--staging-bucket-name}",
+			Endpoint:      "https://storage.yandexcloud.net",
+			AccessKey:     "${resource:acme.acme--staging-access-key-name}",
+			SecretKey:     "${resource:acme.acme--staging-access-key-secret}",
+			EncryptionKey: "${resource:keys.acme-encryption-key}",
+		}},
+	}
+	// Each resource once, cluster first, then in field order.
+	Expect(cfg.DependsOnResources()).To(Equal([]api.ParentResourceDependency{
+		{Name: "my-k3s"}, {Name: "acme"}, {Name: "keys"},
+	}))
+
+	// A literal store adds nothing to the kubeconfig's dependency.
+	literal := &CaddyResource{
+		KubernetesConfig: &KubernetesConfig{Kubeconfig: "${resource:my-k3s.kubeconfig}"},
+		CaddyConfig: &CaddyConfig{AcmeStorage: &caddy.AcmeStorage{
+			Bucket: "sc-acme", AccessKey: "${secret:ACME_S3_ACCESS_KEY}", SecretKey: "${secret:ACME_S3_SECRET_KEY}",
+		}},
+	}
+	Expect(literal.DependsOnResources()).To(Equal([]api.ParentResourceDependency{{Name: "my-k3s"}}))
+
+	// No store, no kubeconfig block, nil receiver: none of them may panic inside
+	// the provisioner's ordering pass.
+	Expect((&CaddyResource{CaddyConfig: &CaddyConfig{}}).DependsOnResources()).To(BeEmpty())
+	Expect((&CaddyResource{}).DependsOnResources()).To(BeEmpty())
+	var absent *CaddyResource
+	Expect(absent.DependsOnResources()).To(BeEmpty())
+}
+
+// A malformed reference in the certificate store is refused by the reader, the
+// same way a malformed kubeconfig reference is.
+func TestCaddyReadConfig_RefusesMalformedAcmeStorageRef(t *testing.T) {
+	RegisterTestingT(t)
+
+	_, err := CaddyReadConfig(&api.Config{Config: &CaddyResource{
+		CaddyConfig: &CaddyConfig{AcmeStorage: &caddy.AcmeStorage{Bucket: "${resource:acme}"}},
+	}})
+	Expect(err).To(HaveOccurred())
+	Expect(err.Error()).To(ContainSubstring("caddy.acmeStorage.bucket"))
+	Expect(err.Error()).To(ContainSubstring("${resource:<resource-name>.<output>}"))
+
+	_, err = CaddyReadConfig(&api.Config{Config: &CaddyResource{
+		CaddyConfig: &CaddyConfig{AcmeStorage: &caddy.AcmeStorage{Bucket: "${resource:acme.acme--staging-bucket-name}"}},
 	}})
 	Expect(err).ToNot(HaveOccurred())
 }
