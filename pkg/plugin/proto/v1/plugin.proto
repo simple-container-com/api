@@ -1112,6 +1112,15 @@ message ProvisionRegistrarResponse {
   // URNs of any resources the plugin registered up-front (e.g. a provider
   // or a looked-up zone data source). Optional.
   repeated string registered_urns = 2;
+  // The registrar keeps every value of a name+type in ONE recordset and
+  // accepts them as a single NewDnsRecord whose value_resolved is the values
+  // joined by "\n" (Yandex Cloud DNS). Core then sends a
+  // multi-address record (pulumi/api.FleetDnsRecords) as that one call
+  // instead of one call per address, which such a registrar would register
+  // N times under one resource name — a duplicate URN. False (the default,
+  // and what an older plugin implicitly answers) keeps one call per value,
+  // the right shape for Cloudflare, where N values are N records.
+  bool multi_value_recordsets = 3;
 }
 
 // -----------------------------------------------------------------------------

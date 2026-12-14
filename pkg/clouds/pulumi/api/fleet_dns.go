@@ -4,6 +4,8 @@
 package api
 
 import (
+	"strings"
+
 	"github.com/pkg/errors"
 
 	sdk "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
@@ -34,8 +36,8 @@ import (
 // (pkg/api/dns.go), and the NewDnsRecord RPC carries one value per call, so N machines
 // are N calls. That is the right shape for Cloudflare, where N values at one name are N
 // resources; it is the WRONG shape for a provider whose model is a recordset holding
-// every value for a name+type, and that difference is the registrar's to absorb, not
-// this function's.
+// every value for a name+type. Such a registrar says so (RecordsetRegistrar) and is
+// sent the whole fleet as one newline-joined record instead — see fleetRecordset.
 //
 // Not ordered behind the deploys, because it cannot be: Registrar.NewRecord takes a
 // record and nothing else — no resource options, so no DependsOn. The record may
@@ -70,6 +72,10 @@ func FleetDnsRecords(
 				"Point %q at %s yourself, %s",
 			stackName, domain, domain, addresses, ManualRecordAdvice(proxied))
 		return nil
+	}
+
+	if keepsRecordsets(ctx, params.Registrar, domain) {
+		return fleetRecordset(ctx, params, stackName, domain, addresses, proxied)
 	}
 
 	urns := make(map[string]int, len(addresses))
@@ -141,6 +147,45 @@ func FleetDnsRecords(
 	params.Log.Info(ctx.Context(),
 		"stack %q: %q resolves to %d machine(s) of the fleet — %s. DNS round-robin spreads load; it does not fail "+
 			"over, so a dead machine costs roughly 1/%d of requests until it is replaced",
+		stackName, domain, len(addresses), addresses, len(addresses))
+	return nil
+}
+
+// fleetRecordset is FleetDnsRecords for a registrar that keeps a name+type as one
+// recordset (RecordsetRegistrar): every address goes out in ONE record, joined by
+// "\n", and the registrar writes one recordset holding all of them.
+//
+// Sending N calls there is not merely redundant. Such a registrar names the resource
+// after the name and type — correctly, since that IS the resource — so the second call
+// registers the same name again and Pulumi fails the whole deploy with a duplicate URN,
+// before the collision guard above ever sees a reference. There is nothing to guard
+// here: one record cannot collide with itself.
+func fleetRecordset(
+	ctx *sdk.Context,
+	params ProvisionParams,
+	stackName, domain string,
+	addresses []string,
+	proxied bool,
+) error {
+	if _, err := params.Registrar.NewRecord(ctx, api.DnsRecord{
+		Name:    domain,
+		Type:    "A",
+		Value:   strings.Join(addresses, "\n"),
+		Proxied: proxied,
+	}); err != nil {
+		if errors.Is(err, NotConfiguredRegistrarError) {
+			params.Log.Warn(ctx.Context(),
+				"stack %q claims domain %q but the parent stack's registrar is not configured, so SC creates "+
+					"no DNS record. Point %q at %s yourself, %s",
+				stackName, domain, domain, addresses, ManualRecordAdvice(proxied))
+			return nil
+		}
+		return errors.Wrapf(err, "failed to create the A recordset for %q at %s", domain, addresses)
+	}
+
+	params.Log.Info(ctx.Context(),
+		"stack %q: %q resolves to %d machine(s) of the fleet — %s, as one recordset. DNS round-robin spreads "+
+			"load; it does not fail over, so a dead machine costs roughly 1/%d of requests until it is replaced",
 		stackName, domain, len(addresses), addresses, len(addresses))
 	return nil
 }

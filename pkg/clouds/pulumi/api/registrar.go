@@ -42,6 +42,39 @@ type Registrar interface {
 	ProvisionDomainForEndpoint(ctx *sdk.Context, stack api.Stack, endpoint DomainEndpoint) (*api.ResourceOutput, error)
 }
 
+// RecordsetRegistrar is implemented by a registrar whose provider keeps every value of
+// a name+type in one recordset, and which accepts all of them in one NewRecord whose
+// Value is the values joined by "\n". FleetDnsRecords asks for it to decide between
+// one call per address and one call for the whole fleet.
+//
+// Optional on purpose: an in-tree or plugin registrar that predates it is treated as
+// one-record-per-value, which is what every registrar was assumed to be before.
+type RecordsetRegistrar interface {
+	MultiValueRecordsets() bool
+}
+
+// RoutingRegistrar is implemented by a registrar that only routes to others (the
+// multi-registrar of a stack declaring several), so a caller that needs a property of
+// the registrar actually serving a domain can reach it.
+type RoutingRegistrar interface {
+	RegistrarFor(ctx *sdk.Context, domain string) (Registrar, error)
+}
+
+// keepsRecordsets reports whether the registrar serving domain takes a multi-value
+// record as one call. A routing registrar is resolved first; any failure to resolve is
+// answered "no", leaving the per-value path to surface the real error.
+func keepsRecordsets(ctx *sdk.Context, registrar Registrar, domain string) bool {
+	if router, ok := registrar.(RoutingRegistrar); ok {
+		served, err := router.RegistrarFor(ctx, domain)
+		if err != nil {
+			return false
+		}
+		registrar = served
+	}
+	rs, ok := registrar.(RecordsetRegistrar)
+	return ok && rs.MultiValueRecordsets()
+}
+
 // DomainEndpoint describes a cloud endpoint that should answer on a custom domain.
 type DomainEndpoint struct {
 	// Name is a hint used to name the resources created, e.g. the lambda or container

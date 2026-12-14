@@ -336,3 +336,94 @@ func TestManualRecordAdvice(t *testing.T) {
 	Expect(pApi.ManualRecordAdvice(false)).To(HavePrefix("unproxied"))
 	Expect(pApi.ManualRecordAdvice(false)).To(ContainSubstring("ACME challenge"))
 }
+
+// recordsetRegistrar is a registrar whose provider keeps a name+type as one recordset
+// (Yandex Cloud DNS): it takes every address in one newline-joined record, and names the
+// resource after name+type — so a second call for the same name would be a duplicate URN.
+type recordsetRegistrar struct {
+	fakeRegistrar
+}
+
+func (*recordsetRegistrar) MultiValueRecordsets() bool { return true }
+
+// routingRegistrar stands in for the multi-registrar of a stack declaring several: the
+// property that matters belongs to the registrar it routes to, not to itself.
+type routingRegistrar struct {
+	fakeRegistrar
+	served pApi.Registrar
+	err    error
+}
+
+func (r *routingRegistrar) RegistrarFor(*sdk.Context, string) (pApi.Registrar, error) {
+	return r.served, r.err
+}
+
+func (r *routingRegistrar) NewRecord(ctx *sdk.Context, rec api.DnsRecord) (*api.ResourceOutput, error) {
+	return r.served.NewRecord(ctx, rec)
+}
+
+// A recordset registrar is sent the whole fleet once. N calls there are not a collision
+// the guard could catch: they register one resource name N times, and Pulumi fails the
+// deploy with a duplicate URN before any reference comes back.
+func TestFleetDns_RecordsetRegistrarGetsOneRecord(t *testing.T) {
+	RegisterTestingT(t)
+
+	reg := &recordsetRegistrar{fakeRegistrar{ref: collapsedRefs}}
+	Expect(runFleetDns(reg, []string{"10.0.0.1", "10.0.0.2", "10.0.0.3"})).To(Succeed())
+	Expect(reg.records).To(HaveLen(1))
+	Expect(reg.records[0].Name).To(Equal(testDomain))
+	Expect(reg.records[0].Type).To(Equal("A"))
+	Expect(reg.records[0].Value).To(Equal("10.0.0.1\n10.0.0.2\n10.0.0.3"))
+}
+
+// The multi-registrar is how a stack with more than one registrar arrives, so the
+// property has to be read off the registrar it routes the domain to.
+func TestFleetDns_RoutedRecordsetRegistrarGetsOneRecord(t *testing.T) {
+	RegisterTestingT(t)
+
+	served := &recordsetRegistrar{fakeRegistrar{ref: collapsedRefs}}
+	router := &routingRegistrar{served: served}
+	Expect(runFleetDnsWith(router, []string{"10.0.0.1", "10.0.0.2"}, false)).To(Succeed())
+	Expect(served.records).To(HaveLen(1))
+	Expect(served.records[0].Value).To(Equal("10.0.0.1\n10.0.0.2"))
+	Expect(served.records[0].Proxied).To(BeFalse())
+}
+
+// Routed to a registrar that keeps one record per value, nothing changes: one call per
+// machine, and the collision guard still runs.
+func TestFleetDns_RoutedPerValueRegistrarIsUnchanged(t *testing.T) {
+	RegisterTestingT(t)
+
+	served := &fakeRegistrar{ref: distinctRefs}
+	Expect(runFleetDns(&routingRegistrar{served: served}, []string{"10.0.0.1", "10.0.0.2"})).To(Succeed())
+	Expect(served.records).To(HaveLen(2))
+
+	collapsing := &fakeRegistrar{ref: collapsedRefs}
+	err := runFleetDns(&routingRegistrar{served: collapsing}, []string{"10.0.0.1", "10.0.0.2"})
+	Expect(err).To(MatchError(ContainSubstring("hosts 0 and 1")))
+}
+
+// A routing failure is not decided here: the per-value path runs and the registrar's own
+// NewRecord surfaces whatever is wrong.
+func TestFleetDns_UnroutableDomainFallsBackToPerValue(t *testing.T) {
+	RegisterTestingT(t)
+
+	served := &recordsetRegistrar{fakeRegistrar{ref: distinctRefs}}
+	router := &routingRegistrar{served: served, err: errRegistrarRefused}
+	Expect(runFleetDns(router, []string{"10.0.0.1", "10.0.0.2"})).To(Succeed())
+	Expect(served.records).To(HaveLen(2))
+}
+
+// The recordset path keeps the two behaviours every registrar call has: not-configured
+// is a warning, anything else fails the deploy.
+func TestFleetDns_RecordsetRegistrarErrors(t *testing.T) {
+	RegisterTestingT(t)
+
+	notConfigured := &recordsetRegistrar{fakeRegistrar{ref: distinctRefs, err: pApi.NotConfiguredRegistrarError}}
+	Expect(runFleetDns(notConfigured, []string{"10.0.0.1", "10.0.0.2"})).To(Succeed())
+
+	refused := &recordsetRegistrar{fakeRegistrar{ref: distinctRefs, err: errRegistrarRefused}}
+	err := runFleetDns(refused, []string{"10.0.0.1", "10.0.0.2"})
+	Expect(err).To(MatchError(ContainSubstring("A recordset")))
+	Expect(err).To(MatchError(ContainSubstring("zone not found")))
+}

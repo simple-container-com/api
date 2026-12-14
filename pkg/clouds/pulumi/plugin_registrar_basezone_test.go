@@ -26,13 +26,18 @@ import (
 type stubProvisionRegistrarClient struct {
 	scpluginv1.SCCloudPluginClient
 	got *scpluginv1.ProvisionRegistrarRequest
+	// multiValueRecordsets is what the stubbed plugin answers about its provider.
+	multiValueRecordsets bool
 }
 
 func (s *stubProvisionRegistrarClient) ProvisionRegistrar(
 	_ context.Context, req *scpluginv1.ProvisionRegistrarRequest, _ ...grpc.CallOption,
 ) (*scpluginv1.ProvisionRegistrarResponse, error) {
 	s.got = req
-	return &scpluginv1.ProvisionRegistrarResponse{MainDomain: "simple-container.com"}, nil
+	return &scpluginv1.ProvisionRegistrarResponse{
+		MainDomain:           "simple-container.com",
+		MultiValueRecordsets: s.multiValueRecordsets,
+	}, nil
 }
 
 // withActiveSession fakes the session requireMonitorAddr insists on. The
@@ -108,6 +113,39 @@ func TestRegistrarSidecar_ForwardsStackBaseDnsZone(t *testing.T) {
 			// The registrar type still has to arrive, or a green assertion
 			// above would be meaningless.
 			Expect(stub.got.GetRegistrarType()).To(Equal("cloudflare"))
+		})
+	}
+}
+
+// The plugin is the only side that knows whether its provider keeps a name+type as
+// one recordset, so its answer has to survive the bus — and a plugin that predates the
+// field must read as one-record-per-value, which is what every registrar was before.
+func TestRegistrarSidecar_ReadsMultiValueRecordsets(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		resp bool
+	}{
+		{name: "recordset provider", resp: true},
+		{name: "per-value provider or older plugin", resp: false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			RegisterTestingT(t)
+			withActiveSession(t)
+
+			stub := &stubProvisionRegistrarClient{multiValueRecordsets: tt.resp}
+			sidecar := (&preEnginePluginBundle{}).makeRegistrarSidecar(
+				scPlugin.NewClientWithStub(stub), "sc-plugin-yandex", "yc-dns",
+			)
+
+			err := sdk.RunErr(func(ctx *sdk.Context) error {
+				registrar, err := sidecar(ctx, api.RegistrarDescriptor{Type: "yc-dns"}, pApi.ProvisionParams{Log: logger.New()})
+				Expect(err).To(BeNil())
+				rs, ok := registrar.(pApi.RecordsetRegistrar)
+				Expect(ok).To(BeTrue(), "a plugin registrar must answer RecordsetRegistrar")
+				Expect(rs.MultiValueRecordsets()).To(Equal(tt.resp))
+				return nil
+			}, sdk.WithMocks("project", "stack", &refMocks{}))
+			Expect(err).To(BeNil())
 		})
 	}
 }

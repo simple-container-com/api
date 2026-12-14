@@ -690,12 +690,13 @@ func (b *preEnginePluginBundle) makeRegistrarSidecar(cli *scPlugin.Client, plugi
 			staticRecords = rc.DnsRecords()
 		}
 		return &pluginRegistrar{
-			mainDomain: resp.GetMainDomain(),
-			log:        params.Log,
-			pluginName: pluginName,
-			typeToken:  typeToken,
-			cli:        cli,
-			records:    staticRecords,
+			mainDomain:           resp.GetMainDomain(),
+			multiValueRecordsets: resp.GetMultiValueRecordsets(),
+			log:                  params.Log,
+			pluginName:           pluginName,
+			typeToken:            typeToken,
+			cli:                  cli,
+			records:              staticRecords,
 		}, nil
 	}
 }
@@ -1320,10 +1321,14 @@ func resolvePluginRegistrar(ctx *sdk.Context, params pApi.ProvisionParams) *plug
 // "not yet supported" error.
 type pluginRegistrar struct {
 	mainDomain string
-	log        logger.Logger
-	pluginName string
-	typeToken  string
-	cli        *scPlugin.Client
+	// multiValueRecordsets is the plugin's answer to whether it takes every value of
+	// a name+type as one newline-joined record (ProvisionRegistrarResponse
+	// multi_value_recordsets). False for a plugin built before the field existed.
+	multiValueRecordsets bool
+	log                  logger.Logger
+	pluginName           string
+	typeToken            string
+	cli                  *scPlugin.Client
 	// records captures the registrar's static dnsRecords block from server.yaml
 	// so ProvisionRecords can fan them out to per-record NewDnsRecord RPCs.
 	// Populated at ProvisionRegistrar time by sniffing an api.RegistrarConfig
@@ -1332,6 +1337,9 @@ type pluginRegistrar struct {
 }
 
 func (r *pluginRegistrar) MainDomain() string { return r.mainDomain }
+
+// MultiValueRecordsets implements pApi.RecordsetRegistrar.
+func (r *pluginRegistrar) MultiValueRecordsets() bool { return r.multiValueRecordsets }
 
 // ProvisionRecords iterates the registrar's static dnsRecords and dispatches
 // one per-record NewRecord call to the plugin. This mirrors what the in-tree
