@@ -54,6 +54,12 @@ func HelmPostgresOperatorComputeProcessor(ctx *sdk.Context, stack api.Stack, inp
 		return nil, errors.Wrapf(err, "failed to get postgres initSQL from parent stack for %q", postgresName)
 	}
 
+	// Absent on a parent provisioned before `initImage` existed: an empty value means the default.
+	initImage, err := pApi.GetValueFromStack[string](ctx, fmt.Sprintf("%s%s-cproc-pg-init-image", postgresName, suffix), fullParentReference, toPostgresInitImageExport(postgresName), false)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed to get postgres init image from parent stack for %q", postgresName)
+	}
+
 	appendContextParams := postgresAppendParams{
 		stack:           stack,
 		collector:       collector,
@@ -65,6 +71,7 @@ func HelmPostgresOperatorComputeProcessor(ctx *sdk.Context, stack api.Stack, inp
 		provisionParams: params,
 		suffix:          suffix,
 		initSQL:         initSQL,
+		initImage:       initImage,
 	}
 	if params.ParentStack.UsesResource {
 		if err := appendUsesPostgresResourceContext(ctx, appendContextParams); err != nil {
@@ -97,6 +104,7 @@ type postgresAppendParams struct {
 	pgURL           string
 	suffix          string
 	initSQL         string
+	initImage       string
 }
 
 func appendUsesPostgresResourceContext(ctx *sdk.Context, params postgresAppendParams) error {
@@ -232,6 +240,7 @@ func createPostgresUserForDatabase(ctx *sdk.Context, userName, dbName string, pa
 				Password: password.Result,
 			},
 			InitSQL:      params.initSQL,
+			InitImage:    params.initImage,
 			RootUser:     params.rootUser,
 			RootPassword: params.rootPassword,
 			Host:         parsedPgURL.Hostname(),

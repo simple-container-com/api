@@ -129,3 +129,14 @@ func TestPsqlDbInitSh_IsIdempotentWithUnchangedPassword(t *testing.T) {
 	runInit(t, c, dbName, dbUser, pw)
 	Expect(canLogin(c, dbName, dbUser, pw)).To(BeTrue())
 }
+
+// An initImage that already ships psql must not need the network: apk is replaced by a stub that
+// fails, so any `apk add` aborts the script.
+func TestPsqlDbInitSh_SkipsApkWhenPsqlIsPresent(t *testing.T) {
+	RegisterTestingT(t)
+	c := startPostgres(t)
+
+	docker(t, "exec", c, "sh", "-c", "printf '#!/bin/sh\\necho apk must not run >&2\\nexit 1\\n' > /usr/local/bin/apk && chmod +x /usr/local/bin/apk")
+	runInit(t, c, "app_nonet", "app_nonet", "pw")
+	Expect(canLogin(c, "app_nonet", "app_nonet", "pw")).To(BeTrue())
+}

@@ -47,6 +47,9 @@
       "chartVersion": {
         "type": "string"
       },
+      "initImage": {
+        "type": "string"
+      },
       "initSQL": {
         "type": "string"
       },

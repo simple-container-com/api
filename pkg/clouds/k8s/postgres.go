@@ -57,6 +57,11 @@ type HelmPostgresOperator struct {
 	Version           *string  `json:"version,omitempty" yaml:"version,omitempty"`
 	PgHbaEntries      []string `json:"pg_hba" yaml:"pg_hba"`
 	InitSQL           *string  `json:"initSQL,omitempty" yaml:"initSQL,omitempty"`
+	// InitImage is the image of the Job that creates each consumer's database and role. It must
+	// contain `sh` and `psql` (e.g. a postgres:*-alpine mirror). Empty means alpine:latest, on
+	// which the Job runs `apk add postgresql-client` at deploy time and so needs a working
+	// route to the Alpine mirror and Docker Hub from the cluster.
+	InitImage *string `json:"initImage,omitempty" yaml:"initImage,omitempty"`
 
 	// StorageClass is the storage class of the data volumes. Empty means the cluster default.
 	StorageClass *string `json:"storageClass,omitempty" yaml:"storageClass,omitempty"`
