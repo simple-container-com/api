@@ -3088,8 +3088,17 @@ type ProvisionRegistrarResponse struct {
 	// URNs of any resources the plugin registered up-front (e.g. a provider
 	// or a looked-up zone data source). Optional.
 	RegisteredUrns []string `protobuf:"bytes,2,rep,name=registered_urns,json=registeredUrns,proto3" json:"registered_urns,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The registrar keeps every value of a name+type in ONE recordset and
+	// accepts them as a single NewDnsRecord whose value_resolved is the values
+	// joined by "\n" (Yandex Cloud DNS). Core then sends a
+	// multi-address record (pulumi/api.FleetDnsRecords) as that one call
+	// instead of one call per address, which such a registrar would register
+	// N times under one resource name — a duplicate URN. False (the default,
+	// and what an older plugin implicitly answers) keeps one call per value,
+	// the right shape for Cloudflare, where N values are N records.
+	MultiValueRecordsets bool `protobuf:"varint,3,opt,name=multi_value_recordsets,json=multiValueRecordsets,proto3" json:"multi_value_recordsets,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *ProvisionRegistrarResponse) Reset() {
@@ -3134,6 +3143,13 @@ func (x *ProvisionRegistrarResponse) GetRegisteredUrns() []string {
 		return x.RegisteredUrns
 	}
 	return nil
+}
+
+func (x *ProvisionRegistrarResponse) GetMultiValueRecordsets() bool {
+	if x != nil {
+		return x.MultiValueRecordsets
+	}
+	return false
 }
 
 type NewDnsRecordRequest struct {
@@ -5572,11 +5588,12 @@ const file_v1_plugin_proto_rawDesc = "" +
 	"\rbase_dns_zone\x18\x04 \x01(\tR\vbaseDnsZone\x1aS\n" +
 	"\vConfigEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
-	"\x05value\x18\x02 \x01(\v2\x18.sc.plugin.v1.InputValueR\x05value:\x028\x01\"f\n" +
+	"\x05value\x18\x02 \x01(\v2\x18.sc.plugin.v1.InputValueR\x05value:\x028\x01\"\x9c\x01\n" +
 	"\x1aProvisionRegistrarResponse\x12\x1f\n" +
 	"\vmain_domain\x18\x01 \x01(\tR\n" +
 	"mainDomain\x12'\n" +
-	"\x0fregistered_urns\x18\x02 \x03(\tR\x0eregisteredUrns\"\xa2\x02\n" +
+	"\x0fregistered_urns\x18\x02 \x03(\tR\x0eregisteredUrns\x124\n" +
+	"\x16multi_value_recordsets\x18\x03 \x01(\bR\x14multiValueRecordsets\"\xa2\x02\n" +
 	"\x13NewDnsRecordRequest\x123\n" +
 	"\x06header\x18\x01 \x01(\v2\x1b.sc.plugin.v1.RequestHeaderR\x06header\x12%\n" +
 	"\x0eregistrar_type\x18\x02 \x01(\tR\rregistrarType\x12\x1f\n" +
