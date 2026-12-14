@@ -302,9 +302,18 @@ func CaddyResource(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, p
 		return nil, errors.Wrapf(err, "invalid kubeconfig for caddy resource %q", input.Descriptor.Name)
 	}
 
+	// The certificate store may name a bucket resource of the same parent stack —
+	// see resolveCaddyAcmeStorageRefs. Resolved before DeployCaddyService because
+	// the store is validated and rendered there, and a reference is neither a
+	// bucket name nor a 32-byte key.
+	caddyConfig, err := resolveCaddyAcmeStorageRefs(ctx, caddyCfg.CaddyConfig, params)
+	if err != nil {
+		return nil, errors.Wrapf(err, "invalid certificate store for caddy resource %q", input.Descriptor.Name)
+	}
+
 	params.Log.Info(ctx.Context(), "Deploying caddy service...")
 	caddyService, err := DeployCaddyService(ctx, CaddyDeployment{
-		CaddyConfig: caddyCfg.CaddyConfig,
+		CaddyConfig: caddyConfig,
 		ClusterName: input.Descriptor.Name,
 		ObjectsName: objectsName,
 	}, input, params, kubeconfig)

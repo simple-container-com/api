@@ -288,6 +288,13 @@ resources:
         #       # Exactly 32 bytes. Encrypts certificates and the ACME account key
         #       # at rest in the bucket.
         #       encryptionKey: ${secret:ACME_S3_ENCRYPTION_KEY}
+        #     # Any of these fields may instead name a bucket resource declared in
+        #     # this same environment, e.g. a yc-bucket called `acme`:
+        #     #   bucket: ${resource:acme.acme--staging-bucket-name}
+        #     #   accessKey: ${resource:acme.acme--staging-access-key-name}
+        #     #   secretKey: ${resource:acme.acme--staging-access-key-secret}
+        #     # The Caddy is then provisioned after the bucket, and no credential is
+        #     # copied into secrets.yaml by hand.
         #
         # The alternative front door, and what this example leaves in place: the node
         # itself. Leave `ingress` off the vm resource (as above), let k3s keep 80/443,
