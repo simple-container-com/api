@@ -58,6 +58,27 @@ RUN --mount=type=cache,target=/tmp/gcloud-dl,sharing=locked \
          sleep $((attempt * 20)); \
        done
 
+# kubectl: pinned version + SHA-256 from dl.k8s.io (the `.sha256` file published
+# next to each binary). The SC component plugins (sc-component-notifier, -backup,
+# -observatory) register and deregister their tenants through a
+# `kubectl port-forward` tunnel (`registration_tunnel.go`, exec.LookPath("kubectl")),
+# so without it every deploy of a stack that uses one of those components fails
+# here, or — for the notifier, which only logs the error — deploys green with the
+# tenant unregistered. Live-caught 2026-12-14 on forge-customers/bunker-erp
+# (run 49253165619). Keep within one minor of the k3s/k8s servers in use.
+# Refresh: curl -fsSL https://dl.k8s.io/release/stable-1.<minor>.txt, then the
+# matching https://dl.k8s.io/release/<version>/bin/linux/amd64/kubectl.sha256.
+ARG KUBECTL_VERSION="v1.36.8"
+ARG KUBECTL_SHA256="ce77dd448bc306a1dee7b5913fa805b2dd1d6039340b8032b17be1b1c0c79f4d"
+RUN --mount=type=cache,target=/tmp/kubectl-dl,sharing=locked \
+    set -euo pipefail \
+    && cd /tmp/kubectl-dl \
+    && [ -f "kubectl-${KUBECTL_VERSION}" ] || curl -fsSL -o "kubectl-${KUBECTL_VERSION}" \
+        "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl" \
+    && echo "${KUBECTL_SHA256}  kubectl-${KUBECTL_VERSION}" | sha256sum -c - \
+    && mkdir -p /opt/kubectl/bin \
+    && install -m 0755 "kubectl-${KUBECTL_VERSION}" /opt/kubectl/bin/kubectl
+
 # Slim gcloud — must be a SEPARATE RUN because `gcloud components install`
 # touches `bundledpythonunix` after the rm chain in the same RUN executes.
 RUN rm -rf \
@@ -148,6 +169,7 @@ RUN set -euo pipefail \
 
 COPY --from=builder /opt/pulumi /opt/pulumi
 COPY --from=builder /opt/google-cloud-sdk /opt/google-cloud-sdk
+COPY --from=builder /opt/kubectl/bin/kubectl /usr/local/bin/kubectl
 
 ENV PATH="/opt/pulumi/bin:/opt/google-cloud-sdk/bin:${PATH}"
 
@@ -199,6 +221,7 @@ RUN pulumi version > /dev/null \
     && gcloud version > /dev/null \
     && gcloud components list --filter="name:gke-gcloud-auth-plugin" --format="value(name)" | grep -q gke-gcloud-auth-plugin \
     && aws --version > /dev/null \
+    && kubectl version --client > /dev/null \
     && test -L /usr/local/bin/sc && test -x /usr/local/bin/sc
 
 LABEL org.opencontainers.image.source="https://github.com/simple-container-com/api" \
