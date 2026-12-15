@@ -4,6 +4,8 @@
 package pulumi
 
 import (
+	"github.com/samber/lo"
+
 	"github.com/simple-container-com/api/pkg/api"
 	cfgK3s "github.com/simple-container-com/api/pkg/clouds/k3s"
 	"github.com/simple-container-com/api/pkg/clouds/k8s"
@@ -41,6 +43,10 @@ func componentTemplateDeps(stack api.Stack, resources map[string]api.ResourceDes
 			// The registry whose login the Component pulls with must exist first.
 			if k3sTpl.RegistryResource != "" {
 				out[name] = append(out[name], k3sTpl.RegistryResource)
+			}
+			// And the Caddy edge whose config a Component with a `domain` reads.
+			if caddy := lo.FromPtr(k3sTpl.CaddyResource); caddy != "" {
+				out[name] = append(out[name], caddy)
 			}
 		}
 	}

@@ -297,14 +297,16 @@ func TestK3sOutput_OutputValue(t *testing.T) {
 	out := &K3sOutput{
 		Kubeconfig: sdk.String("apiVersion: v1\n").ToStringOutput(),
 		Endpoint:   sdk.String("203.0.113.10").ToStringOutput(),
+		IngressIPs: sdk.String("203.0.113.10,203.0.113.11").ToStringOutput(),
 	}
 
-	Expect(out.PublishedOutputKeys()).To(ConsistOf("endpoint", k8s.KubeconfigRefKey))
+	Expect(out.PublishedOutputKeys()).To(ConsistOf("endpoint", k8s.IngressIPsRefKey, k8s.KubeconfigRefKey))
 
 	Expect(sdk.RunErr(func(ctx *sdk.Context) error {
 		for key, want := range map[string]string{
 			k8s.KubeconfigRefKey: "apiVersion: v1\n",
 			"endpoint":           "203.0.113.10",
+			k8s.IngressIPsRefKey: "203.0.113.10,203.0.113.11",
 		} {
 			value, ok := out.OutputValue(key)
 			Expect(ok).To(BeTrue(), "k3s publishes no %q", key)

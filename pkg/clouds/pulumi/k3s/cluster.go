@@ -39,6 +39,9 @@ type K3sOutput struct {
 	Kubeconfig sdk.StringOutput
 	// Endpoint is the host the API server is reached on.
 	Endpoint sdk.StringOutput
+	// IngressIPs is every node's address, comma-separated: the value of the
+	// ingress-ips export, for a Component of this same stack that has a `domain`.
+	IngressIPs sdk.StringOutput
 	// Ready is the gate: it succeeds only once the cluster's own API reports a Ready
 	// node. Anything that applies manifests must DependsOn it.
 	Ready *remote.Command
@@ -65,13 +68,15 @@ func (o *K3sOutput) OutputValue(key string) (sdk.StringOutput, bool) {
 		return o.Kubeconfig, true
 	case "endpoint":
 		return o.Endpoint, true
+	case k8s.IngressIPsRefKey:
+		return o.IngressIPs, true
 	}
 	return sdk.StringOutput{}, false
 }
 
 // PublishedOutputKeys lists what a reference may name, for the error on a miss.
 func (o *K3sOutput) PublishedOutputKeys() []string {
-	return []string{"endpoint", k8s.KubeconfigRefKey}
+	return []string{"endpoint", k8s.IngressIPsRefKey, k8s.KubeconfigRefKey}
 }
 
 // K3sCluster stands up the control plane on the hosts of the vm resource it names.
@@ -359,11 +364,13 @@ func K3sCluster(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, para
 	// one address and the reader produces the one record it always did. That keeps the
 	// two paths identical rather than conditional — a cluster that gains a second node
 	// does not also change which code path creates its DNS.
-	ctx.Export(pulumiKubernetes.ToIngressIpsExport(clusterName), ingressAddresses(vmOut.Hosts))
+	ingressIPs := ingressAddresses(vmOut.Hosts)
+	ctx.Export(pulumiKubernetes.ToIngressIpsExport(clusterName), ingressIPs)
 
 	return &api.ResourceOutput{Ref: &K3sOutput{
 		Kubeconfig: kubeconfigValue,
 		Endpoint:   endpoint,
+		IngressIPs: ingressIPs,
 		Ready:      ready,
 	}}, nil
 }

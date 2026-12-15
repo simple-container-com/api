@@ -75,9 +75,22 @@ type KubeRunOpts struct {
 	// default would put every component in one namespace under one Deployment name.
 	Namespace      string
 	DeploymentName string
+
+	// InStackCaddyConfig and InStackIngressAddresses stand in for the parent-stack
+	// outputs a client stack reads, for an SC Component deployed in the stack that
+	// owns the cluster and the Caddy (params.ParentStack is nil there). The caller
+	// resolves them from sibling resources: the caddy's `caddy-config`, the
+	// cluster's `ingress-ips`. They are read only when ParentStack is nil.
+	InStackCaddyConfig      *k8s.CaddyConfig
+	InStackIngressAddresses []string
+	// InStackKubeconfig is the kubeconfig the Caddy patch connects with when it is an
+	// Output rather than a string — the in-stack cluster's kubeconfig does not exist
+	// as a string until that cluster has been provisioned. Takes precedence over
+	// kubeRunInput.Kubeconfig.
+	InStackKubeconfig *sdk.StringOutput
 }
 
-// fleetAddresses reads the cluster's ingress-ips output back into the addresses it
+// FleetAddresses reads the cluster's ingress-ips output back into the addresses it
 // carries, and is the single point at which "the fleet" and "fall back to one record"
 // are decided: an empty result means the single-address path, so every way the output
 // can be useless has to land on empty here.
@@ -87,7 +100,7 @@ type KubeRunOpts struct {
 // value, and a registrar is entitled to accept that. A trailing separator, or an
 // address the parent could not resolve, is the same failure in the middle of a real
 // list; dropping it costs one record out of N rather than pointing the name at nothing.
-func fleetAddresses(joined string) []string {
+func FleetAddresses(joined string) []string {
 	return lo.Compact(lo.Map(strings.Split(joined, ","), func(s string, _ int) string {
 		return strings.TrimSpace(s)
 	}))
@@ -202,7 +215,8 @@ func KubeRunWithProvider(
 	environment := input.StackParams.Environment
 	stackName := input.StackParams.StackName
 	// params.ParentStack is nil for a Component deployed in the stack that owns the
-	// cluster; nothing below reads a parent output on that path (no caddy, no domain).
+	// cluster; nothing below reads a parent output on that path — the caddy config and
+	// the ingress addresses come from opts.InStack* instead.
 	parentStack := lo.FromPtr(params.ParentStack).StackName
 	fullParentReference := lo.FromPtr(params.ParentStack).FullReference
 
@@ -215,10 +229,16 @@ func KubeRunWithProvider(
 
 	var caddyConfig *k8s.CaddyConfig
 	var caddyCluster string
-	if params.ParentStack == nil && (kubeRunInput.CaddyResource != nil || lo.FromPtr(kubeRunInput.Deployment.StackConfig).Domain != "") {
-		return nil, errors.Errorf("component %q deployed in the cluster-owning stack cannot use a caddy edge or a `domain`: both are read from a parent stack's outputs, and there is none", stackName)
-	}
-	if kubeRunInput.CaddyResource != nil {
+	inStack := params.ParentStack == nil
+	if inStack && kubeRunInput.CaddyResource != nil {
+		// A Component of the stack that owns the Caddy: the caller read the config off
+		// the sibling resource, since there is no parent export to read it from.
+		if opts.InStackCaddyConfig == nil {
+			return nil, errors.Errorf("component %q deployed in the cluster-owning stack names caddy %q, but its config was not resolved from that resource", stackName, lo.FromPtr(kubeRunInput.CaddyResource))
+		}
+		caddyConfig = opts.InStackCaddyConfig
+		caddyCluster = ToClusterName(input, lo.FromPtr(kubeRunInput.CaddyResource))
+	} else if kubeRunInput.CaddyResource != nil {
 		caddyResource := lo.FromPtr(kubeRunInput.CaddyResource)
 		clusterName := ToClusterName(input, caddyResource)
 		caddyCluster = clusterName
@@ -353,18 +373,25 @@ func KubeRunWithProvider(
 		// that happens.
 		var clusterIPAddresses []string
 
-		suffix := lo.If(params.ParentStack.DependsOnResource != nil, "--"+lo.FromPtr(params.ParentStack.DependsOnResource).Name).Else("")
 		if lo.FromPtr(stackCfg.ClusterIPAddress) != "" {
 			params.Log.Info(ctx.Context(), "Using specified cluster IP address for domain %q (%q)", domain, lo.FromPtr(stackCfg.ClusterIPAddress))
 			clusterIPAddress = lo.FromPtr(stackCfg.ClusterIPAddress)
+		} else if inStack {
+			// No parent stack to read the address from: the caller resolved it from
+			// the cluster resource of this same stack.
+			if len(opts.InStackIngressAddresses) == 0 {
+				return nil, errors.Errorf("component %q deployed in the cluster-owning stack has domain %q, but the cluster's ingress addresses were not resolved", stackName, domain)
+			}
+			clusterIPAddresses = opts.InStackIngressAddresses
 		} else {
+			suffix := lo.If(params.ParentStack.DependsOnResource != nil, "--"+lo.FromPtr(params.ParentStack.DependsOnResource).Name).Else("")
 			params.Log.Info(ctx.Context(), "Using provisioned cluster IP address for domain %q", domain)
 			if opts.IngressIPsExport != "" {
 				joined, err := pApi.GetValueFromStack[string](ctx, fmt.Sprintf("%s-%s%s-ips", stackName, input.StackParams.Environment, suffix), fullParentReference, opts.IngressIPsExport, false)
 				if err != nil {
 					return nil, errors.Wrapf(err, "failed to get the cluster's ingress addresses from parent stack's resources")
 				}
-				clusterIPAddresses = fleetAddresses(joined)
+				clusterIPAddresses = FleetAddresses(joined)
 			}
 			if len(clusterIPAddresses) == 0 {
 				clusterIPAddress, err = pApi.GetValueFromStack[string](ctx, fmt.Sprintf("%s-%s%s-ip", stackName, input.StackParams.Environment, suffix), fullParentReference, opts.ingressIPExport(parentStack, caddyCluster), false)
@@ -416,6 +443,9 @@ func KubeRunWithProvider(
 			params.Log.Warn(ctx.Context(), "⚠️  Failed to cast provider to Kubernetes provider for caddy patch")
 		} else {
 			kubeconfigOutput := sdk.String(kubeconfig).ToStringOutput()
+			if opts.InStackKubeconfig != nil {
+				kubeconfigOutput = *opts.InStackKubeconfig
+			}
 			updateHash := CaddyUpdateHash(sc.Service, sc.CaddyfileEntry)
 			patchResult, patchErr := PatchDeployment(ctx, &DeploymentPatchArgs{
 				PatchName:    input.ToResName(stackName),
