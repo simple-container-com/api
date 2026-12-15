@@ -80,11 +80,19 @@ func ResolveResourceRef(ref api.ResourceRef, outs ResourcesOutputs) (sdk.StringO
 		// StringOf covers both misses — key not published, and published as
 		// something other than a string — and its error already lists the keys
 		// that WERE published.
-		str, err := producer.StringOf(ref.Key)
+		//
+		// The key may be the plugin's full export name or the conventional suffix
+		// alone (`bucket-name` for `<resource>--<env>-bucket-name`): the reference
+		// already names the resource, so it need not repeat it or the environment.
+		key, err := producer.ResolveKey(ref.ResourceName, ref.Key)
 		if err != nil {
 			return sdk.StringOutput{}, errors.Wrapf(err, "%s", ref)
 		}
-		value, _ := producer.Lookup(ref.Key) // present: StringOf just succeeded
+		str, err := producer.StringOf(key)
+		if err != nil {
+			return sdk.StringOutput{}, errors.Wrapf(err, "%s", ref)
+		}
+		value, _ := producer.Lookup(key) // present: StringOf just succeeded
 		if value.Secret {
 			return sdk.ToSecret(sdk.String(str)).(sdk.StringOutput), nil
 		}

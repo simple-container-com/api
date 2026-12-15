@@ -6,6 +6,7 @@ package api
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/pkg/errors"
 )
@@ -74,6 +75,50 @@ func (o *PluginResourceOutput) Lookup(key string) (PluginOutputValue, bool) {
 	}
 	v, found := o.Outputs[key]
 	return v, found
+}
+
+// ResolveKey maps the key of a `${resource:<resource>.<key>}` reference onto the key
+// the plugin actually published.
+//
+// A plugin exports under names that carry the resource and the environment —
+// `<resource>--<env>-<suffix>`, e.g. `bunker-pg-backups--staging-bucket-name` — because
+// every resource of a parent stack lands on ONE flat stack root and the names have to
+// stay apart there. That is the plugin's namespace, not the operator's: a reference
+// already names the resource, so repeating it and the environment in the key only
+// makes the same block unusable for the next environment (`inherit` and a shared
+// snippet both break on it). So a reference may name the conventional suffix alone
+// (`bucket-name`), and this finds the export it stands for.
+//
+// An exact match wins, so every reference written against the full export name keeps
+// resolving. Otherwise exactly one published key must read `<resource>--<env>-<key>`;
+// two candidates (`name` would fit both `bucket-name` and `access-key-name`) are
+// refused rather than guessed between, with the candidates listed. No candidate at
+// all returns the key unchanged, so the caller's own miss error — which lists what
+// WAS published — is the one the operator sees.
+func (o *PluginResourceOutput) ResolveKey(resourceName, key string) (string, error) {
+	if o == nil {
+		return key, nil
+	}
+	if _, found := o.Outputs[key]; found {
+		return key, nil
+	}
+	prefix, suffix := resourceName+"--", "-"+key
+	var matches []string
+	for k := range o.Outputs {
+		// len(k) > len(prefix)+len(suffix): something, the environment, must sit between.
+		if len(k) > len(prefix)+len(suffix) && strings.HasPrefix(k, prefix) && strings.HasSuffix(k, suffix) {
+			matches = append(matches, k)
+		}
+	}
+	switch len(matches) {
+	case 0:
+		return key, nil
+	case 1:
+		return matches[0], nil
+	}
+	sort.Strings(matches)
+	return "", errors.Errorf("output %q of resource %q is ambiguous: it fits %v; name one of them in full",
+		key, resourceName, matches)
 }
 
 // StringOf reads one published value as a string.

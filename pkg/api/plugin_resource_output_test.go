@@ -146,3 +146,61 @@ func TestPluginResourceOutput_NilIsSafe(t *testing.T) {
 		t.Error("String() on a nil output rendered nothing")
 	}
 }
+
+func bucketOut() *PluginResourceOutput {
+	return &PluginResourceOutput{
+		PluginName: "yandex",
+		Outputs: map[string]PluginOutputValue{
+			"bunker-pg-backups--staging-bucket-name":       {Value: "bunker-pg-backups--staging"},
+			"bunker-pg-backups--staging-bucket-endpoint":   {Value: "https://storage.yandexcloud.net"},
+			"bunker-pg-backups--staging-access-key-name":   {Value: "KEYID"},
+			"bunker-pg-backups--staging-access-key-secret": {Value: "s3cr3t", Secret: true},
+			"bunker-pg-backups--staging-bucket-region":     {Value: "ru-central1"},
+			"bunker-documents--staging-bucket-name":        {Value: "bunker-documents--staging"},
+		},
+	}
+}
+
+// The conventional suffix names the same export the full key does, and the exact
+// key keeps working: references written against the export name must not break.
+func TestPluginResourceOutput_ResolveKey(t *testing.T) {
+	out := bucketOut()
+	for _, tc := range []struct{ resource, key, want string }{
+		{"bunker-pg-backups", "bucket-name", "bunker-pg-backups--staging-bucket-name"},
+		{"bunker-pg-backups", "access-key-secret", "bunker-pg-backups--staging-access-key-secret"},
+		{"bunker-documents", "bucket-name", "bunker-documents--staging-bucket-name"},
+		// exact export name
+		{"bunker-pg-backups", "bunker-pg-backups--staging-bucket-name", "bunker-pg-backups--staging-bucket-name"},
+		// nothing fits: unchanged, so the caller's miss error lists what was published
+		{"bunker-pg-backups", "bucket-arn", "bucket-arn"},
+		// another resource's export must not satisfy this resource's reference
+		{"bunker-acme", "bucket-name", "bucket-name"},
+	} {
+		got, err := out.ResolveKey(tc.resource, tc.key)
+		if err != nil {
+			t.Fatalf("ResolveKey(%q, %q): %v", tc.resource, tc.key, err)
+		}
+		if got != tc.want {
+			t.Errorf("ResolveKey(%q, %q) = %q, want %q", tc.resource, tc.key, got, tc.want)
+		}
+	}
+}
+
+func TestPluginResourceOutput_ResolveKeyAmbiguous(t *testing.T) {
+	_, err := bucketOut().ResolveKey("bunker-pg-backups", "name")
+	if err == nil {
+		t.Fatal("`name` fits bucket-name and access-key-name but was not refused")
+	}
+	for _, want := range []string{"ambiguous", "bucket-name", "access-key-name"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error does not mention %q: %v", want, err)
+		}
+	}
+}
+
+func TestPluginResourceOutput_ResolveKeyNil(t *testing.T) {
+	var o *PluginResourceOutput
+	if got, err := o.ResolveKey("r", "k"); err != nil || got != "k" {
+		t.Errorf("nil ResolveKey = %q, %v", got, err)
+	}
+}

@@ -225,3 +225,51 @@ func TestResolveResourceRef_ProducerPublishesNothing(t *testing.T) {
 		t.Errorf("error does not name the output type it found: %v", err)
 	}
 }
+
+// A reference names the resource already, so the plugin's `<resource>--<env>-` export
+// prefix is not the operator's to repeat. The secret flag must survive the mapping.
+func TestResolveResourceRef_PluginShortKey(t *testing.T) {
+	outs := ResourcesOutputs{
+		"bunker-pg-backups": {Ref: &api.PluginResourceOutput{
+			PluginName: "yandex",
+			Outputs: map[string]api.PluginOutputValue{
+				"bunker-pg-backups--staging-bucket-name":       {Value: "bunker-pg-backups--staging"},
+				"bunker-pg-backups--staging-access-key-name":   {Value: "KEYID"},
+				"bunker-pg-backups--staging-access-key-secret": {Value: "s3cr3t", Secret: true},
+			},
+		}},
+	}
+
+	name, err := ResolveResourceRef(ref("bunker-pg-backups", "bucket-name"), outs)
+	if err != nil {
+		t.Fatalf("short key: %v", err)
+	}
+	if res := await(t, name); res.Value != "bunker-pg-backups--staging" || res.Secret {
+		t.Errorf("bucket-name = %v (secret %v)", res.Value, res.Secret)
+	}
+
+	secret, err := ResolveResourceRef(ref("bunker-pg-backups", "access-key-secret"), outs)
+	if err != nil {
+		t.Fatalf("short secret key: %v", err)
+	}
+	if res := await(t, secret); res.Value != "s3cr3t" || !res.Secret {
+		t.Errorf("access-key-secret = %v (secret %v): the flag was lost", res.Value, res.Secret)
+	}
+
+	full, err := ResolveResourceRef(ref("bunker-pg-backups", "bunker-pg-backups--staging-bucket-name"), outs)
+	if err != nil {
+		t.Fatalf("full export name stopped resolving: %v", err)
+	}
+	if res := await(t, full); res.Value != "bunker-pg-backups--staging" {
+		t.Errorf("full key value = %v", res.Value)
+	}
+
+	if _, err := ResolveResourceRef(ref("bunker-pg-backups", "name"), outs); err == nil ||
+		!strings.Contains(err.Error(), "ambiguous") {
+		t.Errorf("an ambiguous short key was not refused: %v", err)
+	}
+	if _, err := ResolveResourceRef(ref("bunker-pg-backups", "bucket-arn"), outs); err == nil ||
+		!strings.Contains(err.Error(), "published no output") {
+		t.Errorf("a miss lost its published-keys error: %v", err)
+	}
+}
