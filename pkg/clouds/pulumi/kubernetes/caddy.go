@@ -321,9 +321,48 @@ func CaddyResource(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, p
 		return nil, errors.Wrapf(err, "failed to deploy caddy service for stack %q", stack.Name)
 	}
 
+	// The same JSON the caddy-config export carries, for a Component of this very
+	// stack, which has no parent stack to read that export from.
+	caddyJson, err := json.Marshal(exportedCaddyConfig(CaddyDeployment{
+		CaddyConfig: caddyConfig,
+		ClusterName: input.Descriptor.Name,
+		ObjectsName: objectsName,
+	}))
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed to marshal caddy config")
+	}
+
 	return &api.ResourceOutput{
-		Ref: caddyService,
+		Ref: &CaddyOutput{
+			SimpleContainer: caddyService,
+			Config:          sdk.String(string(caddyJson)).ToStringOutput(),
+		},
 	}, nil
+}
+
+// CaddyOutput is what a provisioned kubernetes-caddy hands to the rest of its stack.
+// It publishes its config as `${resource:<caddy>.caddy-config}`, which is how an SC
+// Component deployed by the stack that owns the Caddy finds the deployment to patch:
+// a client stack reads the caddy-config export of its parent instead, and a Component
+// has no parent.
+type CaddyOutput struct {
+	*SimpleContainer
+	// Config is the exported CaddyConfig as JSON, credentials stripped (see
+	// exportedCaddyConfig).
+	Config sdk.StringOutput
+}
+
+// OutputValue implements pApi.SiblingOutputs.
+func (o *CaddyOutput) OutputValue(key string) (sdk.StringOutput, bool) {
+	if o == nil || key != k8s.CaddyConfigRefKey {
+		return sdk.StringOutput{}, false
+	}
+	return o.Config, true
+}
+
+// PublishedOutputKeys implements pApi.SiblingOutputs.
+func (o *CaddyOutput) PublishedOutputKeys() []string {
+	return []string{k8s.CaddyConfigRefKey}
 }
 
 func DeployCaddyService(ctx *sdk.Context, caddy CaddyDeployment, input api.ResourceInput, params pApi.ProvisionParams, kubeconfig sdk.StringOutput) (*SimpleContainer, error) {

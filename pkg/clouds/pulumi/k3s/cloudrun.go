@@ -4,6 +4,7 @@
 package k3s
 
 import (
+	"encoding/json"
 	"fmt"
 
 	"github.com/pkg/errors"
@@ -11,6 +12,7 @@ import (
 
 	sdkK8s "github.com/pulumi/pulumi-kubernetes/sdk/v4/go/kubernetes"
 	sdk "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+	"github.com/pulumi/pulumi/sdk/v3/go/pulumi/internals"
 
 	"github.com/simple-container-com/api/pkg/api"
 	cfgK3s "github.com/simple-container-com/api/pkg/clouds/k3s"
@@ -146,7 +148,10 @@ func K3sCloudrun(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, par
 // Only the Component path gets here: a client stack always has a parent. The
 // cluster must already be provisioned, which the provision order guarantees by
 // treating the template's `k3sClusterResource` as a dependency of every Component
-// that deploys to it (see componentTemplateDeps).
+// that deploys to it (see componentTemplateDeps) — and its `caddyResource` too, so
+// a Component can take a `domain` on the same edge a client stack would: the caddy
+// config and the cluster's ingress addresses are read off those two siblings
+// instead of a parent stack's exports.
 func k3sCloudrunInStack(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, params pApi.ProvisionParams, in *cfgK3s.K3sCloudrunInput) (*api.ResourceOutput, error) {
 	if input.ComponentRaw == nil {
 		return nil, errors.Errorf("cannot deploy %q onto a %s: no parent stack, so there is no kubeconfig output to read",
@@ -170,9 +175,13 @@ func k3sCloudrunInStack(ctx *sdk.Context, stack api.Stack, input api.ResourceInp
 	}
 	params.Provider = kubeProvider
 	kubeRunInput := in.KubeRunInput
-	// Left empty on purpose: the in-stack kubeconfig is an Output, and the only
-	// reader of this string is the Caddy patch, which a Component never reaches
-	// (it has no CaddyResource).
+	// kubeRunInput.Kubeconfig is left empty on purpose: the in-stack kubeconfig is
+	// an Output, and its only reader — the Caddy patch — takes it as one through
+	// InStackKubeconfig below.
+	opts, err := inStackKubeRunOpts(ctx, input, params, in, kubeconfig)
+	if err != nil {
+		return nil, err
+	}
 	if in.RegistryResource != "" {
 		creds, err := pulumiKubernetes.ReadRegistryFromSibling(input.ToResName(in.RegistryResource), in.RegistryResource, params.ResourceOutputs)
 		switch {
@@ -189,5 +198,65 @@ func k3sCloudrunInStack(ctx *sdk.Context, stack api.Stack, input api.ResourceInp
 		}
 	}
 	params.Log.Info(ctx.Context(), "Deploying component %q onto k3s cluster %q of this stack", input.Descriptor.Name, in.K3sClusterResource)
-	return pulumiKubernetes.KubeRunWithProvider(ctx, stack, input, params, &kubeRunInput, pulumiKubernetes.ComponentOpts(input, pulumiKubernetes.KubeRunOpts{}))
+	return pulumiKubernetes.KubeRunWithProvider(ctx, stack, input, params, &kubeRunInput, pulumiKubernetes.ComponentOpts(input, opts))
+}
+
+// inStackKubeRunOpts reads what a client stack would take from its parent's exports
+// off the sibling resources of this stack instead: the Caddy's config, when the
+// template names a Caddy, and the cluster's node addresses, when the Component has
+// a `domain`. Neither is read when it is not needed, so a Component without either
+// deploys exactly as it did before they existed.
+func inStackKubeRunOpts(ctx *sdk.Context, input api.ResourceInput, params pApi.ProvisionParams, in *cfgK3s.K3sCloudrunInput, kubeconfig sdk.StringOutput) (pulumiKubernetes.KubeRunOpts, error) {
+	opts := pulumiKubernetes.KubeRunOpts{InStackKubeconfig: &kubeconfig}
+	if caddy := lo.FromPtr(in.CaddyResource); caddy != "" {
+		caddyJson, err := awaitSiblingOutput(ctx, params, caddy, k8s.CaddyConfigRefKey)
+		if err != nil {
+			return opts, errors.Wrapf(err, "caddy config of %q for component %q", caddy, input.Descriptor.Name)
+		}
+		if caddyJson == "" {
+			return opts, errors.Errorf("caddy %q published an empty config for component %q", caddy, input.Descriptor.Name)
+		}
+		if err := json.Unmarshal([]byte(caddyJson), &opts.InStackCaddyConfig); err != nil {
+			return opts, errors.Wrapf(err, "failed to unmarshal the config of caddy %q", caddy)
+		}
+	}
+	if domain := lo.FromPtr(in.Deployment.StackConfig).Domain; domain != "" {
+		joined, err := awaitSiblingOutput(ctx, params, in.K3sClusterResource, k8s.IngressIPsRefKey)
+		if err != nil {
+			return opts, errors.Wrapf(err, "ingress addresses of k3s cluster %q for component %q", in.K3sClusterResource, input.Descriptor.Name)
+		}
+		opts.InStackIngressAddresses = pulumiKubernetes.FleetAddresses(joined)
+		if len(opts.InStackIngressAddresses) == 0 && ctx.DryRun() {
+			// A cluster created by this very update has no node addresses yet, so a
+			// preview cannot know them. The real update reads them once the nodes exist.
+			params.Log.Warn(ctx.Context(), "k3s cluster %q has not published its ingress addresses yet (preview)", in.K3sClusterResource)
+			// Placeholder (TEST-NET-1) so the rest of the preview can run; no record is created with it.
+			opts.InStackIngressAddresses = []string{"192.0.2.1"}
+		}
+	}
+	return opts, nil
+}
+
+// awaitSiblingOutput reads one `${resource:<name>.<key>}` value of a resource this
+// stack provisioned earlier in the same update, as a plain string — for a value the
+// deploy has to branch on (a caddy config to parse, addresses to make records of)
+// rather than pass through to a resource as an Output.
+//
+// An unknown value — a preview of an update that creates the producer — comes back
+// as "", and so does a missing one; the caller decides what empty means.
+func awaitSiblingOutput(ctx *sdk.Context, params pApi.ProvisionParams, resource, key string) (string, error) {
+	ref, _, err := api.ParseResourceRef(fmt.Sprintf("${resource:%s.%s}", resource, key))
+	if err != nil {
+		return "", err
+	}
+	out, err := pApi.ResolveResourceRef(ref, params.ResourceOutputs)
+	if err != nil {
+		return "", err
+	}
+	res, err := internals.UnsafeAwaitOutput(ctx.Context(), out)
+	if err != nil {
+		return "", errors.Wrapf(err, "resolve %s", ref)
+	}
+	value, _ := res.Value.(string)
+	return value, nil
 }

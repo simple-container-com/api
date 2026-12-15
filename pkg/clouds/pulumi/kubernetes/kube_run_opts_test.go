@@ -77,7 +77,7 @@ func TestFleetAddresses(t *testing.T) {
 			RegisterTestingT(t)
 			// Equal and not ConsistOf: order is the host order of the fleet, and
 			// len() == 0 is what the caller reads as "fall back to one record".
-			Expect(fleetAddresses(tc.joined)).To(Equal(tc.want))
+			Expect(FleetAddresses(tc.joined)).To(Equal(tc.want))
 		})
 	}
 }

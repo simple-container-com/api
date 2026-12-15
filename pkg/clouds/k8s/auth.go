@@ -18,6 +18,18 @@ const (
 // under this key (k3s's K3sOutput does; see pkg/clouds/pulumi/k3s/cluster.go).
 const KubeconfigRefKey = "kubeconfig"
 
+// IngressIPsRefKey is the output name under which a cluster resource publishes
+// every address its ingress answers on, comma-separated — the in-stack twin of
+// the ingress-ips stack export. A Component with a `domain` deployed in the
+// stack that owns the cluster reads it to create its A records, because there
+// is no parent stack whose export it could read instead.
+const IngressIPsRefKey = "ingress-ips"
+
+// CaddyConfigRefKey is the output name under which a kubernetes-caddy resource
+// publishes its CaddyConfig as JSON — the in-stack twin of the caddy-config
+// stack export, credentials stripped the same way.
+const CaddyConfigRefKey = "caddy-config"
+
 type KubernetesConfig struct {
 	// Kubeconfig is either the kubeconfig itself — typically via
 	// `${secret:...}` — or a reference to a sibling resource's output in the
