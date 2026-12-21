@@ -291,6 +291,22 @@ IDs — the hostname is the identity), and YC CDN keys the cache on URI
 alone, so byte-identical responses on distinct hostnames leak across
 services. API Gateway has neither issue and no per-resource flat fee.
 
+### TLS: the Russian Trusted Root CA
+
+Some Yandex Cloud API endpoints present certificates issued by the Russian
+Trusted Root CA, which is not in the Mozilla trust store. The SC action image
+ships that CA in a separate bundle, `/usr/local/share/sc/ca/ca-certificates-ru.crt`
+(Mozilla roots plus the Russian Trusted Root and Sub CA), and SC points
+`SSL_CERT_FILE` at it for any run that loads the `yandex` plugin. Nothing to
+configure in the workflow. Stacks that do not load the `yandex` plugin keep the
+plain Mozilla store.
+
+- An `SSL_CERT_FILE` you set yourself always wins; it must then include the
+  Russian Trusted Root and Sub CA.
+- Running `sc` outside the action image (a laptop, a custom runner): add both
+  certificates to that machine's trust store, or set `SSL_CERT_FILE` to a
+  bundle that contains them.
+
 ## **Step 3: Provision the Parent Stack**
 ```sh
 sc provision -s devops

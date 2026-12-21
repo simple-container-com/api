@@ -4,6 +4,8 @@
 package plugin
 
 import (
+	"crypto/x509"
+	"encoding/pem"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,7 +27,6 @@ func withRUBundle(t *testing.T, exists bool) string {
 	ruTrustBundle = path
 	t.Cleanup(func() { ruTrustBundle = prev })
 	t.Setenv("SSL_CERT_FILE", "")
-	t.Setenv("SC_TRUST_RU_CA", "")
 	return path
 }
 
@@ -62,13 +63,35 @@ func TestEnsureExtraTrust_OperatorSettingWins(t *testing.T) {
 	Expect(os.Getenv("SSL_CERT_FILE")).To(Equal("/custom/bundle.pem"))
 }
 
-func TestEnsureExtraTrust_ExplicitOptInForAnyPlugin(t *testing.T) {
+func TestEnsureExtraTrust_IgnoresADirectoryAtTheBundlePath(t *testing.T) {
 	RegisterTestingT(t)
-	path := withRUBundle(t, true)
-	t.Setenv("SC_TRUST_RU_CA", "true")
+	withRUBundle(t, false)
+	if err := os.Mkdir(ruTrustBundle, 0o755); err != nil {
+		t.Fatal(err)
+	}
 
-	Expect(ensureExtraTrust("gcp")).To(BeTrue())
-	Expect(os.Getenv("SSL_CERT_FILE")).To(Equal(path))
+	Expect(ensureExtraTrust("yandex")).To(BeFalse())
+	Expect(os.Getenv("SSL_CERT_FILE")).To(BeEmpty())
+}
+
+// The image vendors these exactly as published; a wrong or truncated file
+// would only surface as TLS failures on yandex stacks.
+func TestVendoredRUCertsAreTheRussianTrustedRootAndSub(t *testing.T) {
+	RegisterTestingT(t)
+	want := map[string]string{
+		"russian-trusted-root.crt": "Russian Trusted Root CA",
+		"russian-trusted-sub.crt":  "Russian Trusted Sub CA",
+	}
+	for file, cn := range want {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "docker", "ca", file))
+		Expect(err).NotTo(HaveOccurred(), file)
+		block, _ := pem.Decode(raw)
+		Expect(block).NotTo(BeNil(), file)
+		cert, err := x509.ParseCertificate(block.Bytes)
+		Expect(err).NotTo(HaveOccurred(), file)
+		Expect(cert.Subject.CommonName).To(Equal(cn), file)
+		Expect(cert.IsCA).To(BeTrue(), file)
+	}
 }
 
 func TestEnsureExtraTrust_NoBundleOutsideTheActionImage(t *testing.T) {
