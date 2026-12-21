@@ -89,6 +89,9 @@ func ResolveAndSchema(
 	if logger == nil {
 		logger = defaultPluginHclog(ctx, name)
 	}
+	if ensureExtraTrust(name) {
+		logger.Info("using the RU trust bundle for this run", "plugin", name, "SSL_CERT_FILE", ruTrustBundle)
+	}
 	cli, err = NewClient(ClientConfig{
 		Path:    resolvedPath,
 		Managed: true,

@@ -146,26 +146,42 @@ RUN for attempt in 1 2 3 4; do \
     done \
     && rm -rf /var/cache/apk/* /tmp/* /var/tmp/*
 
-# Russian Trusted Root CA (+ sub) — Alpine's ca-certificates ships the Mozilla
-# trust store, which does NOT include the Russian national CA. YC API
-# endpoints (api-adapter.private-api.cloud.yandex.net, cdn.api, cm.api, ...)
-# serve TLS certs signed by it, so the yandex Pulumi provider in this image
-# failed every call with "x509: certificate signed by unknown authority"
-# until operators hand-rolled a CA bundle in each workflow. Baking the CA
-# here fixes it fleet-wide — no customer workflow needs to install it
-# anymore. Live-caught 2026-11-15 on boris290796-tech/astrofit (six
-# consecutive runs on deploy-astrofit + deploy-landing + provision-devops).
-# Source: gu-st.ru, the Russian state portal that publishes the Minsvyaz-
-# issued root/sub bundle. If gu-st.ru is unreachable in a build, the
-# apk retry loop above already runs ahead of this RUN, and this one
-# fails fast (no retry — the image build is cheap to re-run).
+# Russian Trusted Root CA (+ sub), as a SEPARATE bundle, not in the system store.
+# Some YC API endpoints (api-adapter.private-api.cloud.yandex.net, cm.api, ...)
+# serve certs signed by it, and the yandex Pulumi provider failed with
+# "x509: certificate signed by unknown authority" (#624). The system store stays
+# Mozilla-only because this image also runs GCP, AWS and Cloudflare stacks with
+# their credentials. SC core points SSL_CERT_FILE at the RU bundle only when a
+# run loads the yandex plugin (pkg/plugin/extra_trust.go).
+#
+# The bundle lives outside /etc/ssl/certs on purpose: Go reads every file in
+# that directory into the default pool, so a bundle there is trusted by all.
+# The certs are vendored exactly as gu-st.ru publishes them (CRLF, no trailing
+# newline), so they are normalised before concatenation; a bare cat glues the
+# root's END line to the sub's BEGIN line and Go drops both. The Sub CA expires
+# 2027-03-06: vendor its successor and update the hash before then.
+ARG RU_ROOT_CA_SHA256=936a43fea6e8e525bcc0f81acd9c3d21b4fc4b9b68acea7906d698005afc6504
+ARG RU_SUB_CA_SHA256=f0ae589f36774f29ef3648f7984b08d42fcce6f1ffeeb6236d773daeb2744ea6
+COPY docker/ca/russian-trusted-root.crt docker/ca/russian-trusted-sub.crt /tmp/ru-ca/
 RUN set -euo pipefail \
-    && mkdir -p /usr/local/share/ca-certificates \
-    && curl -fsSL -o /usr/local/share/ca-certificates/russian-trusted-root.crt \
-        https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt \
-    && curl -fsSL -o /usr/local/share/ca-certificates/russian-trusted-sub.crt \
-        https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt \
-    && update-ca-certificates
+    && cd /tmp/ru-ca \
+    && printf '%s  %s\n%s  %s\n' \
+        "${RU_ROOT_CA_SHA256}" russian-trusted-root.crt \
+        "${RU_SUB_CA_SHA256}" russian-trusted-sub.crt | sha256sum -c - \
+    && mkdir -p /usr/local/share/sc/ca \
+    && for f in russian-trusted-root.crt russian-trusted-sub.crt; do \
+         tr -d '\r' < "$f" | awk 1 > "/usr/local/share/sc/ca/$f"; \
+       done \
+    && rm -rf /tmp/ru-ca \
+    && cd /usr/local/share/sc/ca \
+    && root_line="$(sed -n 2p russian-trusted-root.crt)" \
+    && if grep -rqF "${root_line}" /etc/ssl/certs/; then \
+         echo "Russian Trusted Root CA found under /etc/ssl/certs; it must only be in the RU bundle" >&2; exit 1; \
+       fi \
+    && awk 1 /etc/ssl/certs/ca-certificates.crt russian-trusted-root.crt russian-trusted-sub.crt \
+        > ca-certificates-ru.crt \
+    && test "$(grep -c -- '-----BEGIN CERTIFICATE-----' ca-certificates-ru.crt)" \
+         = "$(grep -c -- '-----END CERTIFICATE-----$' ca-certificates-ru.crt)"
 
 COPY --from=builder /opt/pulumi /opt/pulumi
 COPY --from=builder /opt/google-cloud-sdk /opt/google-cloud-sdk

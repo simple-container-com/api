@@ -31,3 +31,6 @@
 !go.mod
 !dist/github-actions
 !dist/cloud-helpers
+# Russian Trusted Root/Sub CA, vendored as published (see github-actions.Dockerfile).
+!docker/ca/russian-trusted-root.crt
+!docker/ca/russian-trusted-sub.crt
