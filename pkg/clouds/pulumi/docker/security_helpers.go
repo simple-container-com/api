@@ -32,19 +32,20 @@ func shellEscape(s string) string {
 // before running security tools. Go-side os.Setenv does not propagate to
 // Pulumi local.Command subshells.
 //
-// It also gives every command its own TUF_ROOT. Pulumi runs sign, verify and
-// attest for all images in parallel, and cosign's shared ~/.sigstore cache
+// It also gives every command a private copy of cosign's TUF cache. Pulumi
+// runs sign, verify and attest for all images in parallel, and a shared cache
 // fails under that with "tuf refresh failed: failed to persist metadata"
-// (a verify racing an attest of the same image). A private cache per command
-// removes the shared write; cosign bootstraps it from its embedded root.
-// Left alone: an operator-set TUF_ROOT or TUF_MIRROR, and a mirror configured
-// with `cosign initialize` (~/.sigstore/root/remote.json; a default run never
-// writes that file). If mktemp fails the command still runs on the shared
-// cache, so a scan's soft-fail is never bypassed by the prefix.
+// (a verify racing an attest of the same image). The copy is taken from the
+// cache cosign would otherwise use (TUF_ROOT, else ~/.sigstore/root, else
+// $TMPDIR/.sigstore/root), so trusted metadata versions and a mirror set with
+// cosign initialize carry over, and nothing shared is ever written. If mktemp
+// or the copy fails, the command runs on the original cache unchanged.
 const securityPATHPrefix = `export PATH="$HOME/.local/bin:/usr/local/bin:$PATH" && ` +
-	`if [ -z "${TUF_ROOT:-}" ] && [ -z "${TUF_MIRROR:-}" ] && [ ! -e "$HOME/.sigstore/root/remote.json" ] && ` +
-	`SC_TUF_TMP="$(mktemp -d "${TMPDIR:-/tmp}/sc-tuf.XXXXXX" 2>/dev/null)"; then ` +
-	`export TUF_ROOT="$SC_TUF_TMP"; trap 'rm -rf -- "$SC_TUF_TMP"' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; fi && `
+	`SC_TUF_SRC="${TUF_ROOT:-${HOME:-${TMPDIR:-/tmp}}/.sigstore/root}" && ` +
+	`if SC_TUF_TMP="$(mktemp -d "${TMPDIR:-/tmp}/sc-tuf.XXXXXX" 2>/dev/null)"; then ` +
+	`if [ ! -d "$SC_TUF_SRC" ] || cp -R "$SC_TUF_SRC/." "$SC_TUF_TMP/" 2>/dev/null; then ` +
+	`export TUF_ROOT="$SC_TUF_TMP"; trap 'rm -rf -- "$SC_TUF_TMP"' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; ` +
+	`else rm -rf -- "$SC_TUF_TMP"; fi; fi && `
 
 // buildShellCommand constructs a shell command string from args with PATH prefix
 // and shell quoting. Used by all security local.Command resources.
