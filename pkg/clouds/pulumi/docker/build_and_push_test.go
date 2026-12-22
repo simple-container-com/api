@@ -7,6 +7,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -544,4 +546,51 @@ func TestSecuritySigningEnabledRequiresBothFlags(t *testing.T) {
 			Expect(securitySigningEnabled(tt.security)).To(Equal(tt.want))
 		})
 	}
+}
+
+// runPrefixed runs a command behind securityPATHPrefix in a real shell, the way
+// Pulumi local.Command does.
+func runPrefixed(t *testing.T, env []string, script string) (string, int) {
+	t.Helper()
+	cmd := exec.Command("sh", "-c", securityPATHPrefix+script)
+	cmd.Env = append(os.Environ(), env...)
+	out, err := cmd.Output()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out)), code
+}
+
+func TestSecurityPrefix_EachCommandGetsItsOwnTUFRootAndCleansIt(t *testing.T) {
+	RegisterTestingT(t)
+	env := []string{"TUF_ROOT="}
+
+	first, code := runPrefixed(t, env, `test -d "$TUF_ROOT" && printf %s "$TUF_ROOT"`)
+	Expect(code).To(Equal(0))
+	second, _ := runPrefixed(t, env, `printf %s "$TUF_ROOT"`)
+
+	Expect(first).NotTo(BeEmpty())
+	Expect(second).NotTo(Equal(first))
+	_, err := os.Stat(first)
+	Expect(os.IsNotExist(err)).To(BeTrue(), "per-command TUF_ROOT must be removed on exit")
+}
+
+func TestSecurityPrefix_KeepsTheCommandsExitCode(t *testing.T) {
+	RegisterTestingT(t)
+	_, code := runPrefixed(t, []string{"TUF_ROOT="}, `exit 3`)
+	Expect(code).To(Equal(3))
+}
+
+func TestSecurityPrefix_LeavesAnOperatorTUFRootAlone(t *testing.T) {
+	RegisterTestingT(t)
+	mirror := t.TempDir()
+
+	got, code := runPrefixed(t, []string{"TUF_ROOT=" + mirror}, `printf %s "$TUF_ROOT"`)
+	Expect(code).To(Equal(0))
+	Expect(got).To(Equal(mirror))
+	_, err := os.Stat(mirror)
+	Expect(err).NotTo(HaveOccurred(), "an operator's TUF_ROOT must not be deleted")
 }

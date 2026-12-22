@@ -31,7 +31,15 @@ func shellEscape(s string) string {
 // securityPATHPrefix ensures $HOME/.local/bin and /usr/local/bin are on PATH
 // before running security tools. Go-side os.Setenv does not propagate to
 // Pulumi local.Command subshells.
-const securityPATHPrefix = `export PATH="$HOME/.local/bin:/usr/local/bin:$PATH" && `
+//
+// It also gives every command its own TUF_ROOT. Pulumi runs sign, verify and
+// attest for all images in parallel, and cosign's shared ~/.sigstore cache
+// fails under that with "tuf refresh failed: failed to persist metadata"
+// (a verify racing an attest of the same image). A private cache per command
+// removes the shared write; cosign bootstraps it from its embedded root. An
+// operator-set TUF_ROOT (a private Sigstore mirror) is left alone.
+const securityPATHPrefix = `export PATH="$HOME/.local/bin:/usr/local/bin:$PATH" && ` +
+	`if [ -z "${TUF_ROOT:-}" ]; then TUF_ROOT="$(mktemp -d)" && export TUF_ROOT && trap 'rm -rf "$TUF_ROOT"' EXIT; fi && `
 
 // buildShellCommand constructs a shell command string from args with PATH prefix
 // and shell quoting. Used by all security local.Command resources.
