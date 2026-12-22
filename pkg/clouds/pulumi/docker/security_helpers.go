@@ -36,10 +36,15 @@ func shellEscape(s string) string {
 // attest for all images in parallel, and cosign's shared ~/.sigstore cache
 // fails under that with "tuf refresh failed: failed to persist metadata"
 // (a verify racing an attest of the same image). A private cache per command
-// removes the shared write; cosign bootstraps it from its embedded root. An
-// operator-set TUF_ROOT (a private Sigstore mirror) is left alone.
+// removes the shared write; cosign bootstraps it from its embedded root.
+// Left alone: an operator-set TUF_ROOT or TUF_MIRROR, and a mirror configured
+// with `cosign initialize` (~/.sigstore/root/remote.json; a default run never
+// writes that file). If mktemp fails the command still runs on the shared
+// cache, so a scan's soft-fail is never bypassed by the prefix.
 const securityPATHPrefix = `export PATH="$HOME/.local/bin:/usr/local/bin:$PATH" && ` +
-	`if [ -z "${TUF_ROOT:-}" ]; then TUF_ROOT="$(mktemp -d)" && export TUF_ROOT && trap 'rm -rf "$TUF_ROOT"' EXIT; fi && `
+	`if [ -z "${TUF_ROOT:-}" ] && [ -z "${TUF_MIRROR:-}" ] && [ ! -e "$HOME/.sigstore/root/remote.json" ] && ` +
+	`SC_TUF_TMP="$(mktemp -d "${TMPDIR:-/tmp}/sc-tuf.XXXXXX" 2>/dev/null)"; then ` +
+	`export TUF_ROOT="$SC_TUF_TMP"; trap 'rm -rf -- "$SC_TUF_TMP"' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; fi && `
 
 // buildShellCommand constructs a shell command string from args with PATH prefix
 // and shell quoting. Used by all security local.Command resources.

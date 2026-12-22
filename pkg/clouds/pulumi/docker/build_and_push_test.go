@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -549,11 +550,12 @@ func TestSecuritySigningEnabledRequiresBothFlags(t *testing.T) {
 }
 
 // runPrefixed runs a command behind securityPATHPrefix in a real shell, the way
-// Pulumi local.Command does.
+// Pulumi local.Command does, with a clean HOME and no TUF settings.
 func runPrefixed(t *testing.T, env []string, script string) (string, int) {
 	t.Helper()
 	cmd := exec.Command("sh", "-c", securityPATHPrefix+script)
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = append(os.Environ(), "HOME="+t.TempDir(), "TUF_ROOT=", "TUF_MIRROR=")
+	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.Output()
 	code := 0
 	if ee, ok := err.(*exec.ExitError); ok {
@@ -564,27 +566,46 @@ func runPrefixed(t *testing.T, env []string, script string) (string, int) {
 	return strings.TrimSpace(string(out)), code
 }
 
-func TestSecurityPrefix_EachCommandGetsItsOwnTUFRootAndCleansIt(t *testing.T) {
+func TestSecurityPrefix_ParallelCommandsGetDistinctLiveTUFRoots(t *testing.T) {
 	RegisterTestingT(t)
-	env := []string{"TUF_ROOT="}
+	script := `test -d "$TUF_ROOT" || exit 9; sleep 0.3; test -d "$TUF_ROOT" || exit 9; printf %s "$TUF_ROOT"`
 
-	first, code := runPrefixed(t, env, `test -d "$TUF_ROOT" && printf %s "$TUF_ROOT"`)
-	Expect(code).To(Equal(0))
-	second, _ := runPrefixed(t, env, `printf %s "$TUF_ROOT"`)
+	type result struct {
+		dir  string
+		code int
+	}
+	results := make(chan result, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			dir, code := runPrefixed(t, nil, script)
+			results <- result{dir, code}
+		}()
+	}
+	a, b := <-results, <-results
 
-	Expect(first).NotTo(BeEmpty())
-	Expect(second).NotTo(Equal(first))
-	_, err := os.Stat(first)
-	Expect(os.IsNotExist(err)).To(BeTrue(), "per-command TUF_ROOT must be removed on exit")
+	Expect(a.code).To(Equal(0))
+	Expect(b.code).To(Equal(0))
+	Expect(a.dir).NotTo(BeEmpty())
+	Expect(b.dir).NotTo(BeEmpty())
+	Expect(a.dir).NotTo(Equal(b.dir))
+	for _, d := range []string{a.dir, b.dir} {
+		_, err := os.Stat(d)
+		Expect(os.IsNotExist(err)).To(BeTrue(), "per-command TUF_ROOT must be removed on exit: "+d)
+	}
 }
 
-func TestSecurityPrefix_KeepsTheCommandsExitCode(t *testing.T) {
+func TestSecurityPrefix_KeepsTheExitCodeAndStillCleansUp(t *testing.T) {
 	RegisterTestingT(t)
-	_, code := runPrefixed(t, []string{"TUF_ROOT="}, `exit 3`)
+	tmp := t.TempDir()
+
+	_, code := runPrefixed(t, []string{"TMPDIR=" + tmp}, `exit 3`)
 	Expect(code).To(Equal(3))
+	left, err := os.ReadDir(tmp)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(left).To(BeEmpty(), "a failing command must not leave its TUF_ROOT behind")
 }
 
-func TestSecurityPrefix_LeavesAnOperatorTUFRootAlone(t *testing.T) {
+func TestSecurityPrefix_LeavesOperatorTUFSettingsAlone(t *testing.T) {
 	RegisterTestingT(t)
 	mirror := t.TempDir()
 
@@ -593,4 +614,26 @@ func TestSecurityPrefix_LeavesAnOperatorTUFRootAlone(t *testing.T) {
 	Expect(got).To(Equal(mirror))
 	_, err := os.Stat(mirror)
 	Expect(err).NotTo(HaveOccurred(), "an operator's TUF_ROOT must not be deleted")
+
+	got, _ = runPrefixed(t, []string{"TUF_MIRROR=https://tuf.example.internal"}, `printf %s "${TUF_ROOT:-}"`)
+	Expect(got).To(BeEmpty())
+}
+
+func TestSecurityPrefix_KeepsAMirrorFromCosignInitialize(t *testing.T) {
+	RegisterTestingT(t)
+	home := t.TempDir()
+	Expect(os.MkdirAll(filepath.Join(home, ".sigstore", "root"), 0o755)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(home, ".sigstore", "root", "remote.json"),
+		[]byte(`{"mirror":"https://tuf.example.internal"}`), 0o600)).To(Succeed())
+
+	got, code := runPrefixed(t, []string{"HOME=" + home}, `printf %s "${TUF_ROOT:-}"`)
+	Expect(code).To(Equal(0))
+	Expect(got).To(BeEmpty(), "cosign must keep reading the initialized mirror from ~/.sigstore")
+}
+
+func TestSecurityPrefix_RunsTheCommandWhenMktempFails(t *testing.T) {
+	RegisterTestingT(t)
+	got, code := runPrefixed(t, []string{"TMPDIR=/nonexistent/sc-tuf-test"}, `printf 'ran:%s' "${TUF_ROOT:-}"`)
+	Expect(code).To(Equal(0))
+	Expect(got).To(Equal("ran:"), "falls back to cosign's default cache rather than failing the command")
 }
