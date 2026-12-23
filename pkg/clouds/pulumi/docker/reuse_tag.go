@@ -230,9 +230,10 @@ func verifyAdoptedImage(ctx context.Context, security *api.SecurityDescriptor, d
 	}
 	defer cleanup()
 
-	var env []string
+	env, cleanupTUF := privateTUFRoot()
+	defer cleanupTUF()
 	if configDir != "" {
-		env = []string{"DOCKER_CONFIG=" + configDir}
+		env = append(env, "DOCKER_CONFIG="+configDir)
 	}
 
 	verify := security.Signing.Verify

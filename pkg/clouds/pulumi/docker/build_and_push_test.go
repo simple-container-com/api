@@ -7,6 +7,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -544,4 +547,137 @@ func TestSecuritySigningEnabledRequiresBothFlags(t *testing.T) {
 			Expect(securitySigningEnabled(tt.security)).To(Equal(tt.want))
 		})
 	}
+}
+
+type prefixRun struct {
+	out  string
+	code int
+	err  error
+}
+
+// runPrefixed runs a command behind securityPATHPrefix in a real shell, the way
+// Pulumi local.Command does. env replaces HOME/TUF_ROOT/TUF_MIRROR/TMPDIR as
+// given; it never calls t.Fatal, so it is safe from any goroutine.
+func runPrefixed(env []string, script string) prefixRun {
+	cmd := exec.Command("sh", "-c", securityPATHPrefix+script)
+	cmd.Env = append(os.Environ(), "TUF_ROOT=", "TUF_MIRROR=")
+	cmd.Env = append(cmd.Env, env...)
+	out, err := cmd.Output()
+	r := prefixRun{out: strings.TrimSpace(string(out))}
+	if ee, ok := err.(*exec.ExitError); ok {
+		r.code = ee.ExitCode()
+	} else {
+		r.err = err
+	}
+	return r
+}
+
+// seedTUFCache writes a fake cosign cache with a marker file and returns its dir.
+func seedTUFCache(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	Expect(os.MkdirAll(root, 0o755)).To(Succeed())
+	for name, body := range files {
+		Expect(os.WriteFile(filepath.Join(root, name), []byte(body), 0o600)).To(Succeed())
+	}
+}
+
+func TestSecurityPrefix_ParallelCommandsGetSeparateCopiesOfOneCache(t *testing.T) {
+	RegisterTestingT(t)
+	home, tmp := t.TempDir(), t.TempDir()
+	shared := filepath.Join(home, ".sigstore", "root")
+	seedTUFCache(t, shared, map[string]string{"timestamp.json": "v42"})
+	env := []string{"HOME=" + home, "TMPDIR=" + tmp}
+	// Each command writes into its TUF_ROOT; the shared cache must never see it.
+	script := `test "$(cat "$TUF_ROOT/timestamp.json")" = v42 || exit 9; echo w > "$TUF_ROOT/written.$$"; sleep 0.3; printf %s "$TUF_ROOT"`
+
+	results := make(chan prefixRun, 2)
+	for i := 0; i < 2; i++ {
+		go func() { results <- runPrefixed(env, script) }()
+	}
+	a, b := <-results, <-results
+
+	for _, r := range []prefixRun{a, b} {
+		Expect(r.err).NotTo(HaveOccurred())
+		Expect(r.code).To(Equal(0))
+		Expect(r.out).To(HavePrefix(filepath.Join(tmp, "sc-tuf.")))
+	}
+	Expect(a.out).NotTo(Equal(b.out))
+	left, err := os.ReadDir(tmp)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(left).To(BeEmpty(), "private copies must be removed on exit")
+	sharedFiles, err := os.ReadDir(shared)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(sharedFiles).To(HaveLen(1), "the shared cache must not be written")
+}
+
+func TestSecurityPrefix_KeepsTheExitCodeAndStillCleansUp(t *testing.T) {
+	RegisterTestingT(t)
+	tmp := t.TempDir()
+
+	r := runPrefixed([]string{"HOME=" + t.TempDir(), "TMPDIR=" + tmp}, `exit 3`)
+	Expect(r.err).NotTo(HaveOccurred())
+	Expect(r.code).To(Equal(3))
+	left, err := os.ReadDir(tmp)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(left).To(BeEmpty(), "a failing command must not leave its copy behind")
+}
+
+func TestSecurityPrefix_CopiesAnOperatorTUFRootWithoutWritingIt(t *testing.T) {
+	RegisterTestingT(t)
+	operator := t.TempDir()
+	seedTUFCache(t, operator, map[string]string{"remote.json": `{"mirror":"https://tuf.example.internal"}`})
+
+	r := runPrefixed([]string{"HOME=" + t.TempDir(), "TMPDIR=" + t.TempDir(), "TUF_ROOT=" + operator},
+		`test -f "$TUF_ROOT/remote.json" || exit 9; echo w > "$TUF_ROOT/written"; printf %s "$TUF_ROOT"`)
+	Expect(r.err).NotTo(HaveOccurred())
+	Expect(r.code).To(Equal(0))
+	Expect(r.out).NotTo(Equal(operator))
+	_, err := os.Stat(filepath.Join(operator, "written"))
+	Expect(os.IsNotExist(err)).To(BeTrue(), "the operator's TUF_ROOT must not be written")
+}
+
+func TestSecurityPrefix_CarriesAnInitializedMirrorIntoTheCopy(t *testing.T) {
+	RegisterTestingT(t)
+	home := t.TempDir()
+	seedTUFCache(t, filepath.Join(home, ".sigstore", "root"),
+		map[string]string{"remote.json": `{"mirror":"https://tuf.example.internal"}`})
+
+	r := runPrefixed([]string{"HOME=" + home, "TMPDIR=" + t.TempDir()}, `cat "$TUF_ROOT/remote.json"`)
+	Expect(r.code).To(Equal(0))
+	Expect(r.out).To(ContainSubstring("tuf.example.internal"))
+}
+
+func TestSecurityPrefix_WithoutHomeCopiesTheTmpdirCache(t *testing.T) {
+	RegisterTestingT(t)
+	tmp := t.TempDir()
+	seedTUFCache(t, filepath.Join(tmp, ".sigstore", "root"), map[string]string{"remote.json": "tmpdir-mirror"})
+
+	r := runPrefixed([]string{"HOME=", "TMPDIR=" + tmp}, `cat "$TUF_ROOT/remote.json"`)
+	Expect(r.code).To(Equal(0))
+	Expect(r.out).To(Equal("tmpdir-mirror"))
+}
+
+func TestSecurityPrefix_RunsTheCommandWhenMktempFails(t *testing.T) {
+	RegisterTestingT(t)
+	r := runPrefixed([]string{"HOME=" + t.TempDir(), "TMPDIR=/nonexistent/sc-tuf-test"}, `printf 'ran:%s' "${TUF_ROOT:-}"`)
+	Expect(r.code).To(Equal(0))
+	Expect(r.out).To(Equal("ran:"), "falls back to cosign's default cache rather than failing the command")
+}
+
+func TestPrivateTUFRoot_CopiesTheEffectiveCacheAndCleansUp(t *testing.T) {
+	RegisterTestingT(t)
+	home := t.TempDir()
+	seedTUFCache(t, filepath.Join(home, ".sigstore", "root"), map[string]string{"remote.json": "mirror"})
+	t.Setenv("HOME", home)
+	t.Setenv("TUF_ROOT", "")
+
+	env, cleanup := privateTUFRoot()
+	Expect(env).To(HaveLen(1))
+	dir := strings.TrimPrefix(env[0], "TUF_ROOT=")
+	got, err := os.ReadFile(filepath.Join(dir, "remote.json"))
+	Expect(err).NotTo(HaveOccurred())
+	Expect(string(got)).To(Equal("mirror"))
+	cleanup()
+	_, err = os.Stat(dir)
+	Expect(os.IsNotExist(err)).To(BeTrue())
 }
