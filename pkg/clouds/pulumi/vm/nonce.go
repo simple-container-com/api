@@ -144,3 +144,53 @@ func withNonce(base []sdk.Input) sdk.Array {
 func PerRunStdin() sdk.StringPtrInput {
 	return sdk.StringPtr(runNonce)
 }
+
+// IgnorePerRunStdinOnPreview is the half of PerRunStdin that a PREVIEW needs, and it
+// is a resource option rather than part of PerRunStdin because it must apply to one
+// and not the other.
+//
+// PerRunStdin makes the command an in-place `update` instead of a `replace`, which is
+// what fixed apply. It does not help a preview, because the engine's answer to "what
+// will this update output?" is `unknown` — the command has not run. For a command whose
+// stdout is a leaf that is invisible. For the kubeconfig read it is the whole problem:
+// an unknown stdout means an unknown `kubernetes.Provider` config, which means an
+// unknown provider ID, and `stepGenerator.diff` checks the provider field BEFORE it
+// diffs any input and short-circuits with `ReplaceKeys: ["provider"]` for every
+// resource under it. Helm children that the chart has not rendered yet — because
+// rendering needs a cluster the preview cannot reach — come out as `delete`.
+//
+// Measured on bunker-erp/bunker-infra against an unchanged stack (2026-12-22, sc
+// 2026.12.36): preview 49 replace / 11 delete, the apply that followed 6 replace (k8s
+// Secrets, which really do rotate) / 0 delete. The staging Postgres operator and its
+// CRDs were listed for deletion and the postgresql CR and its PVCs for replacement; all
+// of them came through apply with their UIDs unchanged. api#671 moved the nonce to
+// stdin, which fixed the apply column; api#687 labels the preview's rows "unconfirmed",
+// which says the number is wrong without making it right. A preview nobody believes is
+// a preview nobody reads, and the `replace`/`delete` rows an operator MUST read — a
+// chart removed from `values`, a PVC that really is being recreated — are in there
+// too.
+//
+// On a preview the command is therefore diffed as if its stdin had not moved: the
+// engine resets every ignored input path to its value in the old state before it calls
+// Check or Diff (processIgnoreChanges, step_generator.go:1154 of pulumi/pkg v3.245.0),
+// so the command is a `same`, its stdout is the known value out of the checkpoint, and
+// the provider under it keeps its ID. A checkpoint written before stdin existed has no
+// `stdin` to restore, and PropertyPath.Reset deletes the key from the new inputs in
+// that case rather than erroring — so this is also safe against pre-api#671 state.
+//
+// It is NOT applied on apply: `ctx.DryRun()` is false there, the option is absent, and
+// the command re-reads the kubeconfig on every provision exactly as it does today. That
+// re-read is the whole point of PerRunStdin (a k3s whose certificates rotated hands
+// every downstream stack a credential that no longer authenticates), so the preview's
+// honesty about one `update` row is what this trades away, and only that. The cost is
+// real and bounded: `sc provision -P` no longer shows the kubeconfig read re-running,
+// which it will.
+func IgnorePerRunStdinOnPreview(ctx *sdk.Context) sdk.ResourceOption {
+	if !ctx.DryRun() {
+		// Composite with no options is the no-op ResourceOption. Returning one keeps
+		// this usable inline in a NewCommand call, which is what makes it hard to apply
+		// to a command and forget the condition.
+		return sdk.Composite()
+	}
+	return sdk.IgnoreChanges([]string{"stdin"})
+}
