@@ -312,6 +312,17 @@ func K3sCluster(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, para
 		// credential for a cluster that cannot yet schedule anything. This way the
 		// existence of the export implies a Ready node.
 		sdk.DependsOn([]sdk.Resource{ready}),
+		// On a PREVIEW only, diff this command as if its stdin had not moved — see
+		// IgnorePerRunStdinOnPreview. Of the five per-run commands in this file this is
+		// the only one that gets it, and the reason is narrow: this stdout is the
+		// kubeconfig every `kubernetes.Provider` in the stack is configured from, so an
+		// unknown value here is an unknown provider ID, and the engine replaces every
+		// resource under a changed provider before it looks at a single input of its
+		// own. The other four produce leaves (a readiness verdict) or inputs that are
+		// not replaceOnChanges (the join token reaches the other installs through their
+		// Create/Update script), so their unknown previews cost an `update` row and
+		// nothing else. Apply is untouched: the read still happens every provision.
+		pulumiVm.IgnorePerRunStdinOnPreview(ctx),
 		// The stdout of THIS command is the cluster's admin credential, and
 		// pulumi-command does not mark stdout secret. Without this the kubeconfig —
 		// client certificate and key included — is stored in plaintext in the Pulumi

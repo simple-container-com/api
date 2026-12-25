@@ -49,9 +49,20 @@ func (m *clusterMocks) Call(args sdk.MockCallArgs) (resource.PropertyMap, error)
 // ("install", "node-ready", "kubeconfig"), which is the only part of the name this
 // package chooses.
 func (m *clusterMocks) commands() map[string]resource.PropertyMap {
+	out := map[string]resource.PropertyMap{}
+	for name, args := range m.commandArgs() {
+		out[name] = args.Inputs
+	}
+	return out
+}
+
+// commandArgs is commands() with the whole register call, not just the inputs. Resource
+// OPTIONS (ignoreChanges, additionalSecretOutputs, …) do not appear in Inputs at all —
+// they travel in the RegisterResource RPC, which the mock monitor hands over verbatim.
+func (m *clusterMocks) commandArgs() map[string]sdk.MockResourceArgs {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := map[string]resource.PropertyMap{}
+	out := map[string]sdk.MockResourceArgs{}
 	for _, a := range m.created {
 		if a.TypeToken != tokenRemoteCommand {
 			continue
@@ -66,7 +77,7 @@ func (m *clusterMocks) commands() map[string]resource.PropertyMap {
 		if i < 0 {
 			continue
 		}
-		out[name[i+len(testClusterName)+1:]] = a.Inputs
+		out[name[i+len(testClusterName)+1:]] = a
 	}
 	return out
 }
@@ -76,6 +87,17 @@ func (m *clusterMocks) commands() map[string]resource.PropertyMap {
 // over through params.ResourceOutputs, which is how provision.go wires a parent
 // dependency (provision.go:145-172).
 func provisionCluster(cfg *cfgK3s.K3sClusterConfig, mocks *clusterMocks) error {
+	return provisionClusterAs(cfg, mocks, false)
+}
+
+// provisionClusterAs is provisionCluster with a choice of deploy or preview. The flag
+// goes through RunInfo rather than PULUMI_DRY_RUN so that two cases can run in one test
+// binary without a process-wide env var between them; both are honoured by ctx.DryRun().
+func provisionClusterAs(cfg *cfgK3s.K3sClusterConfig, mocks *clusterMocks, dryRun bool) error {
+	opts := []sdk.RunOption{sdk.WithMocks("project", "stack", mocks)}
+	if dryRun {
+		opts = append(opts, func(ri *sdk.RunInfo) { ri.DryRun = true })
+	}
 	return sdk.RunErr(func(ctx *sdk.Context) error {
 		input := api.ResourceInput{
 			Descriptor: &api.ResourceDescriptor{
@@ -115,7 +137,7 @@ func provisionCluster(cfg *cfgK3s.K3sClusterConfig, mocks *clusterMocks) error {
 		}
 		_, err = K3sCluster(ctx, api.Stack{Name: "test-stack"}, input, params)
 		return err
-	}, sdk.WithMocks("project", "stack", mocks))
+	}, opts...)
 }
 
 func clusterConfig() *cfgK3s.K3sClusterConfig {
@@ -175,6 +197,82 @@ func TestK3sCluster_EveryCommandRunsEveryProvision(t *testing.T) {
 			"%q is triggered per run and carries a Delete: a replacement would run it moments "+
 				"after the Create. Put the Delete on a resource with no triggers, as the vm "+
 				"ingress and the vm-compose teardown do", name)
+	}
+}
+
+// A PREVIEW of an unchanged stack must report nothing destructive, and the kubeconfig
+// read is the one command that decides whether it does.
+//
+// PerRunStdin made the command an `update` rather than a `replace`, which fixed the
+// apply column and left the preview one untouched: the engine cannot know what an
+// update will output, so `stdout` is unknown, so every `kubernetes.Provider`
+// configured from it has an unknown ID, and `stepGenerator.diff` returns
+// `ReplaceKeys: ["provider"]` for everything under such a provider BEFORE it diffs any
+// input of its own. Helm children the preview cannot render come out as `delete`.
+// Measured on bunker-erp/bunker-infra, unchanged stack, 2026-12-22: 49 replace and 11
+// delete at preview against 6 replace and 0 delete at the apply that followed — the
+// staging Postgres operator and CRDs listed for deletion, the postgresql CR and its
+// PVCs for replacement, all of them unchanged UIDs afterwards.
+//
+// So on a dry run the command carries ignoreChanges: ["stdin"] and is diffed as a
+// `same`; on an apply it must NOT, because re-reading the kubeconfig every provision is
+// the entire reason the nonce is there (a cluster whose certificates rotated otherwise
+// exports a credential that no longer authenticates, from a deploy that reports
+// success). Both halves are asserted here: dropping either one restores a fault that
+// was live for a week.
+//
+// ignoreChanges is a resource OPTION, so it is absent from Inputs — it is read off the
+// RegisterResource RPC, which is the only place the engine ever sees it.
+func TestK3sKubeconfigIsDiffedAsUnchangedOnPreviewOnly(t *testing.T) {
+	RegisterTestingT(t)
+
+	for _, tt := range []struct {
+		name   string
+		dryRun bool
+		want   []string
+	}{
+		{
+			name:   "preview ignores the per-run stdin, so the provider ID stays known",
+			dryRun: true,
+			want:   []string{"stdin"},
+		},
+		{
+			name:   "apply ignores nothing, so the kubeconfig is re-read every provision",
+			dryRun: false,
+			want:   nil,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			RegisterTestingT(t)
+
+			mocks := &clusterMocks{}
+			Expect(provisionClusterAs(clusterConfig(), mocks, tt.dryRun)).To(BeNil())
+
+			args := mocks.commandArgs()
+			Expect(args).To(HaveKey("kubeconfig"))
+			rpc := args["kubeconfig"].RegisterRPC
+			Expect(rpc).ToNot(BeNil(), "the mock monitor did not hand over the register call")
+			Expect(rpc.GetIgnoreChanges()).To(Equal(tt.want))
+
+			// And nothing else gets it. The other four per-run commands produce either a
+			// leaf (the readiness verdict) or a value that is not replaceOnChanges
+			// downstream, so suppressing their diff would buy a quieter preview at the
+			// cost of hiding a read that genuinely re-ran.
+			for name, other := range args {
+				if name == "kubeconfig" {
+					continue
+				}
+				Expect(other.RegisterRPC.GetIgnoreChanges()).To(BeEmpty(),
+					"%q suppresses its own diff; only the kubeconfig read drives provider IDs", name)
+			}
+
+			// The stdin itself is unconditional — ignoreChanges changes how the command
+			// is DIFFED, never what it is asked to do. If the preview path stopped
+			// sending the nonce, the apply after it would be a no-op and the kubeconfig
+			// would go stale again.
+			stdin, _ := unwrapSecret(args["kubeconfig"].Inputs["stdin"])
+			Expect(stdin.StringValue()).To(Equal(pulumiVm.RunNonce()))
+		})
 	}
 }
 
