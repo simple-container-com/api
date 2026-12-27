@@ -21,7 +21,14 @@ type CloudrunTemplate struct {
 	// Inline, so `useSSL` keeps its place in an existing server.yaml and
 	// `templateCfg.UseSSL` keeps compiling through field promotion.
 	TlsConfig     `json:",inline" yaml:",inline"`
-	CaddyResource *string `json:"caddyResource,omitempty" yaml:"caddyResource,omitempty"` // name of the caddy resource in base stack
+	CaddyResource *string `json:"caddyResource,omitempty" yaml:"caddyResource,omitempty"` // name of the caddy resource in base stack; may be an `inherit: <env>` placeholder
+
+	// IngressClusterResource is the name of the parent stack's cluster resource whose
+	// nodes front the Caddy edge. A `domain` then gets its A records from the ingress
+	// addresses that cluster exports, one per node, instead of the single address the
+	// Caddy's Service reports. Needed on a cluster without a load balancer (k3s), where
+	// every node is the edge. The resource may be an `inherit: <env>` placeholder.
+	IngressClusterResource string `json:"ingressClusterResource,omitempty" yaml:"ingressClusterResource,omitempty"`
 
 	// RegistryResource is the name of a container-registry resource of the parent stack
 	// whose URL and credentials this template deploys with, read from the parent's

@@ -2313,6 +2313,9 @@ templates:
       
       # CloudrunTemplate specific properties
       caddyResource: "my-caddy-resource"       # Name of the caddy resource in base stack (optional)
+      ingressClusterResource: "my-cluster"     # Name of the cluster resource whose nodes front that Caddy: a `domain`
+                                               # gets one A record per node (optional; for k3s, which has no load balancer).
+                                               # Both may be declared as `<name>: {inherit: <env>}` in the parent env.
       clientTls: true                          # Clients reach us over HTTPS, whoever terminated it: send HSTS
                                                # and let Caddy own the HTTP→HTTPS redirect (optional, default: true).
                                                # Was `useSSL`, which still works and means the same thing.
