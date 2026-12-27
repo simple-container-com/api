@@ -156,6 +156,10 @@ templates:
       # read from the stack's outputs. In an env that reuses a registry another env
       # provisions, declare it there as `<name>: {inherit: <env>}`.
       # registryResource: my-registry
+      # On k3s there is no load balancer: every node is the edge. Name the cluster
+      # resource and a `domain` gets one A record per node instead of the one address
+      # the Caddy's Service reports.
+      # ingressClusterResource: my-cluster
 
 # Infrastructure resources provisioned inside Kubernetes
 resources:

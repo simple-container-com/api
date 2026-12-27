@@ -31,6 +31,9 @@
       "dockerRegistryUsername": {
         "type": "string"
       },
+      "ingressClusterResource": {
+        "type": "string"
+      },
       "kubeconfig": {
         "type": "string"
       },

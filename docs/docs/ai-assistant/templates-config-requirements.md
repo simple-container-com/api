@@ -111,6 +111,7 @@ templates:
 
 **Optional Configuration:**
 - `caddyResource`: Load balancer resource reference
+- `ingressClusterResource`: Cluster resource whose node addresses a `domain` points at (k3s, which has no load balancer)
 
 ## Documentation Guidelines
 

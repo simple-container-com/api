@@ -69,6 +69,14 @@ type KubeRunOpts struct {
 	// PARENT has been re-provisioned, and nothing in between fails.
 	IngressIPsExport string
 
+	// CaddyOwnerEnv is the parent-stack env that provisions the template's
+	// `caddyResource`, when the flavour has resolved it (see resolveParentEdge). The
+	// Caddy's exports are keyed by that env and its Deployment is named after it.
+	// CaddyCluster is the resource's name spelled with it. Empty means the stack's own
+	// parent env, which is what k3s-cloudrun relies on.
+	CaddyOwnerEnv string
+	CaddyCluster  string
+
 	// Namespace and DeploymentName override the names DeploySimpleContainer derives
 	// from the stack name. They are set only for an SC Component dispatched onto a
 	// cluster (see ComponentOutput): there the "stack" is the parent stack, so the
@@ -185,7 +193,12 @@ func KubeRun(ctx *sdk.Context, stack api.Stack, input api.ResourceInput, params 
 		kubeRunInput = &in
 	}
 
-	return KubeRunWithProvider(ctx, stack, input, params, kubeRunInput, ComponentOpts(input, KubeRunOpts{}))
+	opts, err := resolveParentEdge(stack.Server.Resources, input, params, kubeRunInput)
+	if err != nil {
+		return nil, err
+	}
+
+	return KubeRunWithProvider(ctx, stack, input, params, kubeRunInput, ComponentOpts(input, opts))
 }
 
 // KubeRunWithProvider is KubeRun's body, reachable by a flavour that has already
@@ -240,7 +253,7 @@ func KubeRunWithProvider(
 		caddyCluster = ToClusterName(input, lo.FromPtr(kubeRunInput.CaddyResource))
 	} else if kubeRunInput.CaddyResource != nil {
 		caddyResource := lo.FromPtr(kubeRunInput.CaddyResource)
-		clusterName := ToClusterName(input, caddyResource)
+		clusterName := lo.CoalesceOrEmpty(opts.CaddyCluster, ToClusterName(input, caddyResource))
 		caddyCluster = clusterName
 		suffix := lo.If(params.ParentStack.DependsOnResource != nil, "--"+lo.FromPtr(params.ParentStack.DependsOnResource).Name).Else("")
 		params.Log.Info(ctx.Context(), "Getting caddy config for %q from parent stack %q (%s)", caddyResource, fullParentReference, suffix)
@@ -398,6 +411,10 @@ func KubeRunWithProvider(
 				if err != nil {
 					return nil, errors.Wrapf(err, "failed to get cluster IP address from parent stack's resources")
 				}
+				if clusterIPAddress == "" && kubeRunInput.IngressClusterResource != "" {
+					return nil, errors.Errorf("cluster %q named by `ingressClusterResource` has no ingress address for domain %q: outputs %q and %q are empty in parent stack %q. Either the resource is not a cluster, or it has not been provisioned yet",
+						kubeRunInput.IngressClusterResource, domain, opts.IngressIPsExport, opts.IngressIPExport, fullParentReference)
+				}
 			}
 		}
 		// Determine if domain should be proxied - defaults to true if not explicitly set to false
@@ -434,7 +451,8 @@ func KubeRunWithProvider(
 		// deployment instead of a non-existent caddy-<stackEnv>.
 		// parentEnv lives on params.ParentStack — input.StackParams.ParentEnv is empty for client
 		// stack deploys (matches the pattern in aws/compute_proc.go and gcp/compute_proc.go).
-		parentEnv := lo.FromPtr(params.ParentStack).ParentEnv
+		// A Caddy inherited from another env is named after the env that provisions it.
+		parentEnv := lo.CoalesceOrEmpty(opts.CaddyOwnerEnv, lo.FromPtr(params.ParentStack).ParentEnv)
 		caddyServiceName, caddyNamespace := ChildCaddyTarget(caddyConfig, input.StackParams.Environment, parentEnv)
 
 		// Cast params.Provider to Kubernetes provider for patch operations
