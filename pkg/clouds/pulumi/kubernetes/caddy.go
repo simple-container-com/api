@@ -38,7 +38,8 @@ type CaddyDeployment struct {
 	// ClusterIdentifier names the cluster independently of the address in the
 	// kubeconfig. pulumi-kubernetes replaces the provider, and every Caddy object
 	// with it, when the kubeconfig's server or CA changes, unless an unchanged
-	// identifier is already in state. Empty leaves the provider as it was.
+	// identifier is already in state. Empty omits the provider input. Keep the value
+	// stable for the life of one cluster.
 	ClusterIdentifier string
 	// CaddyfilePrefixOut is a Caddyfile prefix a CLOUD computed, from values only known
 	// during the apply — today just GKE, whose cluster resource provisions a GCS bucket
