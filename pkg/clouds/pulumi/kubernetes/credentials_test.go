@@ -112,6 +112,40 @@ func TestDeployCaddyService_KubeconfigIsSecret(t *testing.T) {
 	Expect(inputs["kubeconfig"].IsSecret()).To(BeTrue())
 }
 
+// An empty identifier must not add an input: every existing Caddy provider
+// would otherwise show a change on its next deploy.
+func TestDeployCaddyService_ClusterIdentifier(t *testing.T) {
+	RegisterTestingT(t)
+
+	providerInputs := func(id string) resource.PropertyMap {
+		mocks := NewSimpleContainerMocks()
+		err := sdk.RunErr(func(ctx *sdk.Context) error {
+			input := api.ResourceInput{
+				Descriptor:  &api.ResourceDescriptor{Name: "cluster", Type: k8s.ResourceTypeCaddy},
+				StackParams: &api.StackParams{StackName: "infra", Environment: "production"},
+			}
+			params := pApi.ProvisionParams{
+				Log:            logger.New(),
+				ComputeContext: pApi.NewComputeContextCollector(context.Background(), logger.New(), "infra", "production"),
+			}
+			_, err := DeployCaddyService(ctx,
+				CaddyDeployment{CaddyConfig: &k8s.CaddyConfig{}, ClusterName: "cluster", ClusterIdentifier: id},
+				input, params, sdk.String(testKubeconfig).ToStringOutput())
+			return err
+		}, sdk.WithMocks("test", "test", mocks))
+		Expect(err).To(BeNil())
+		inputs := inputsWithProp(mocks, tokenK8sProvider, "kubeconfig")
+		Expect(inputs).NotTo(BeNil(), "caddy did not create a provider")
+		return inputs
+	}
+
+	Expect(providerInputs("")).NotTo(HaveKey(resource.PropertyKey("clusterIdentifier")))
+
+	withID := providerInputs("projects/p/locations/r/clusters/c")
+	Expect(withID).To(HaveKey(resource.PropertyKey("clusterIdentifier")))
+	Expect(withID["clusterIdentifier"].StringValue()).To(Equal("projects/p/locations/r/clusters/c"))
+}
+
 // The helpers' own contract, asserted directly so a refactor of either cannot
 // pass the call-site tests by accident.
 func TestSecretKubeconfigMarksSecret(t *testing.T) {

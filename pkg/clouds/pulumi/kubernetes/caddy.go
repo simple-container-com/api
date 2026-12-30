@@ -35,6 +35,11 @@ type CaddyDeployment struct {
 	// the user-facing adoption override and a different thing.
 	ObjectsName     string
 	ClusterResource sdk.Resource
+	// ClusterIdentifier names the cluster independently of the address in the
+	// kubeconfig. pulumi-kubernetes replaces the provider, and every Caddy object
+	// with it, when the kubeconfig's server or CA changes, unless an unchanged
+	// identifier is already in state. Empty leaves the provider as it was.
+	ClusterIdentifier string
 	// CaddyfilePrefixOut is a Caddyfile prefix a CLOUD computed, from values only known
 	// during the apply — today just GKE, whose cluster resource provisions a GCS bucket
 	// and renders `storage gcs` with the bucket's name (gcp/gke_autopilot.go). It REPLACES
@@ -365,6 +370,15 @@ func (o *CaddyOutput) PublishedOutputKeys() []string {
 	return []string{k8s.CaddyConfigRefKey}
 }
 
+// caddyClusterIdentifier keeps the provider input absent for an empty identifier:
+// an empty string would still be a new input on every existing Caddy provider.
+func caddyClusterIdentifier(id string) sdk.StringPtrInput {
+	if id == "" {
+		return nil
+	}
+	return sdk.String(id)
+}
+
 func DeployCaddyService(ctx *sdk.Context, caddy CaddyDeployment, input api.ResourceInput, params pApi.ProvisionParams, kubeconfig sdk.StringOutput) (*SimpleContainer, error) {
 	params.Log.Info(ctx.Context(), "Configure Caddy deployment for cluster %q in %q", input.Descriptor.Name, input.StackParams.Environment)
 	podAnnotations, err := caddyPodAnnotations(caddy.CaddyConfig)
@@ -375,7 +389,8 @@ func DeployCaddyService(ctx *sdk.Context, caddy CaddyDeployment, input api.Resou
 		// Marked here rather than at each caller so every path into Caddy —
 		// the k8s resource below, and gke_autopilot.go's derived kubeconfig —
 		// crosses the provider boundary secret. See SecretKubeconfig.
-		Kubeconfig: SecretKubeconfigOutput(kubeconfig),
+		Kubeconfig:        SecretKubeconfigOutput(kubeconfig),
+		ClusterIdentifier: caddyClusterIdentifier(caddy.ClusterIdentifier),
 	})
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to provision kubeconfig provider for %q/%q in %q",
