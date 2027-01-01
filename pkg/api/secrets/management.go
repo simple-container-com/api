@@ -85,7 +85,7 @@ func (c *cryptor) AddFile(filePath string, forceChanged bool) error {
 	return nil
 }
 
-func (c *cryptor) RemovePublicKey(pubKey string) error {
+func (c *cryptor) RemovePublicKey(pubKey string, forceChanged bool) error {
 	defer c.withWriteLock()()
 
 	normalizedKey := TrimPubKey(pubKey)
@@ -94,7 +94,7 @@ func (c *cryptor) RemovePublicKey(pubKey string) error {
 	}
 
 	delete(c.secrets.Secrets, normalizedKey)
-	err := c.EncryptChanged(true, false)
+	err := c.EncryptChanged(true, forceChanged)
 	if err != nil {
 		return err
 	}
@@ -111,13 +111,13 @@ func (c *cryptor) GetKnownPublicKeys() []string {
 	return lo.Keys(c.secrets.Secrets)
 }
 
-func (c *cryptor) AddPublicKey(pubKey string) error {
+func (c *cryptor) AddPublicKey(pubKey string, forceChanged bool) error {
 	defer c.withWriteLock()()
 	if err := c.initData(); err != nil {
 		return err
 	}
 	c.secrets.Secrets[TrimPubKey(pubKey)] = EncryptedSecrets{}
-	err := c.EncryptChanged(true, false)
+	err := c.EncryptChanged(true, forceChanged)
 	if err != nil {
 		return err
 	}

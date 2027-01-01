@@ -278,7 +278,7 @@ func happyPathScenario(t *testing.T, c Cryptor, m *mocks, wd string) {
 	anotherPubKeyString := strings.TrimSpace(string(anotherPubKey))
 
 	t.Run("allow another key", func(t *testing.T) {
-		Expect(c.AddPublicKey(anotherPubKeyString)).To(BeNil())
+		Expect(c.AddPublicKey(anotherPubKeyString, false)).To(BeNil())
 		Expect(c.ReadSecretFiles()).To(BeNil())
 		knownKeys := c.GetKnownPublicKeys()
 		Expect(knownKeys).To(ContainElement(c.PublicKey()))
@@ -316,7 +316,7 @@ func happyPathScenario(t *testing.T, c Cryptor, m *mocks, wd string) {
 
 	t.Run("disallow another key", func(t *testing.T) {
 		Expect(c.GetKnownPublicKeys()).To(ContainElement(anotherPubKeyString))
-		Expect(c.RemovePublicKey(anotherPubKeyString)).To(BeNil())
+		Expect(c.RemovePublicKey(anotherPubKeyString, false)).To(BeNil())
 		Expect(c.GetKnownPublicKeys()).NotTo(ContainElement(anotherPubKeyString))
 	})
 
@@ -428,7 +428,7 @@ func happyPathEd25519Scenario(t *testing.T, c Cryptor, m *mocks, wd string) {
 	anotherEd25519PubKeyString := strings.TrimSpace(string(anotherEd25519PubKeySSH))
 
 	t.Run("allow another ed25519 key", func(t *testing.T) {
-		Expect(c.AddPublicKey(anotherEd25519PubKeyString)).To(BeNil())
+		Expect(c.AddPublicKey(anotherEd25519PubKeyString, false)).To(BeNil())
 		Expect(c.ReadSecretFiles()).To(BeNil())
 		knownKeys := c.GetKnownPublicKeys()
 		Expect(knownKeys).To(ContainElement(c.PublicKey()))

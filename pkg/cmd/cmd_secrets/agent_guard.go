@@ -11,9 +11,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Both `secrets add` and `secrets reveal` reach
-// secrets.cryptor.ensureDiffAcceptable, which prints a line-by-line diff of the
-// PLAINTEXT secret file to the console and then blocks on
+// `secrets add`, `secrets reveal`, `secrets allow` and `secrets disallow` all
+// reach secrets.cryptor.ensureDiffAcceptable, which prints a line-by-line diff
+// of the PLAINTEXT secret file to the console and then blocks on
 // `do you accept changes [Y/N]?`. Inside a coding-agent session that is wrong
 // twice over:
 //

@@ -101,16 +101,21 @@ func TestRefuseInteractiveUnderAgent(t *testing.T) {
 	})
 }
 
-// TestSecretsCommandsGuardInteractiveMode runs `add` and `reveal` through cobra
-// under an agent session and asserts they fail before touching the provisioner
-// — sCmd.Root is nil here, so reaching Cryptor() at all would panic.
+// TestSecretsCommandsGuardInteractiveMode runs every command that can reach the
+// plaintext diff through cobra under an agent session and asserts they fail
+// before touching the provisioner — sCmd.Root is nil here, so reaching
+// Cryptor() at all would panic.
 func TestSecretsCommandsGuardInteractiveMode(t *testing.T) {
+	const somePubKey = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC teammate@example.com"
+
 	for _, tc := range []struct {
 		name string
 		args []string
 	}{
 		{name: "reveal", args: []string{"secrets", "reveal"}},
 		{name: "add", args: []string{"secrets", "add", "stacks/common/secrets.yaml"}},
+		{name: "allow", args: []string{"secrets", "allow", somePubKey}},
+		{name: "disallow", args: []string{"secrets", "disallow", somePubKey}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			RegisterTestingT(t)
@@ -118,10 +123,10 @@ func TestSecretsCommandsGuardInteractiveMode(t *testing.T) {
 			t.Setenv("CLAUDECODE", "1")
 
 			sCmd := &secretsCmd{}
-			secrets := &cobra.Command{Use: "secrets", SilenceUsage: true, SilenceErrors: true}
-			secrets.AddCommand(NewAddCmd(sCmd), NewRevealCmd(sCmd))
+			secretsCommand := &cobra.Command{Use: "secrets", SilenceUsage: true, SilenceErrors: true}
+			secretsCommand.AddCommand(NewAddCmd(sCmd), NewRevealCmd(sCmd), NewAllowCmd(sCmd), NewDisallowCmd(sCmd))
 			root := &cobra.Command{Use: "sc", SilenceUsage: true, SilenceErrors: true}
-			root.AddCommand(secrets)
+			root.AddCommand(secretsCommand)
 			root.SetArgs(tc.args)
 			root.SetOut(&strings.Builder{})
 			root.SetErr(&strings.Builder{})

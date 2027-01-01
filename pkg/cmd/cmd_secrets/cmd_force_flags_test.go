@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) Simple Container
+
+package cmd_secrets
+
+import (
+	"strings"
+	"testing"
+
+	. "github.com/onsi/gomega"
+	"github.com/spf13/cobra"
+
+	"github.com/simple-container-com/api/pkg/api/secrets"
+	"github.com/simple-container-com/api/pkg/cmd/root_cmd"
+	"github.com/simple-container-com/api/pkg/provisioner"
+)
+
+// Every `sc secrets` subcommand that can reach ensureDiffAcceptable needs a
+// non-interactive escape hatch, because the interactive path prints the
+// plaintext of each changed registry file — private keys included — and then
+// blocks on a [Y/N] prompt. `allow` and `disallow` shipped without one for a
+// while, which made them unusable from any non-TTY context (CI, a coding agent,
+// a script) and leaked the values on the way to failing. These tests pin the
+// flag onto every such command so the next one added cannot quietly omit it.
+func TestDiffPromptingCommandsExposeForceFlag(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		new  func(*secretsCmd) *cobra.Command
+	}{
+		{name: "hide", new: NewHideCmd},
+		{name: "reveal", new: NewRevealCmd},
+		{name: "add", new: NewAddCmd},
+		{name: "allow", new: NewAllowCmd},
+		{name: "disallow", new: NewDisallowCmd},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			RegisterTestingT(t)
+
+			flag := tc.new(&secretsCmd{}).Flags().Lookup("force")
+			Expect(flag).ToNot(BeNil(), "%s must offer --force", tc.name)
+			Expect(flag.Shorthand).To(Equal("F"), "%s must offer -F", tc.name)
+			Expect(flag.DefValue).To(Equal("false"), "%s must default to interactive", tc.name)
+		})
+	}
+}
+
+// TestPublicKeyCommandsRequireAtLeastOneKey pins the argument validation on the
+// two commands that dereference the key arguments directly: without it, a bare
+// `sc secrets allow` panicked with an index-out-of-range instead of printing
+// usage.
+func TestPublicKeyCommandsRequireAtLeastOneKey(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{name: "allow without a key", args: []string{"secrets", "allow"}},
+		{name: "disallow without a key", args: []string{"secrets", "disallow"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			RegisterTestingT(t)
+			clearAgentEnv(t)
+
+			sCmd := &secretsCmd{}
+			secretsCommand := &cobra.Command{Use: "secrets", SilenceUsage: true, SilenceErrors: true}
+			secretsCommand.AddCommand(NewAllowCmd(sCmd), NewDisallowCmd(sCmd))
+			root := &cobra.Command{Use: "sc", SilenceUsage: true, SilenceErrors: true}
+			root.AddCommand(secretsCommand)
+			root.SetArgs(tc.args)
+			root.SetOut(&strings.Builder{})
+			root.SetErr(&strings.Builder{})
+
+			// sCmd.Root is nil, so a missing Args check would panic in RunE
+			// rather than return this error.
+			err := root.Execute()
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("requires at least 1 arg"))
+		})
+	}
+}
+
+// recordingCryptor records the public-key calls the command layer makes. The
+// embedded nil interface gives it the rest of the (large) Cryptor method set;
+// anything these commands are not supposed to touch panics loudly if reached.
+type recordingCryptor struct {
+	secrets.Cryptor
+
+	decryptAllForce []bool
+	added           []string
+	addedForce      []bool
+	removed         []string
+	removedForce    []bool
+}
+
+func (c *recordingCryptor) DecryptAll(forceChanged bool) error {
+	c.decryptAllForce = append(c.decryptAllForce, forceChanged)
+	return nil
+}
+
+func (c *recordingCryptor) AddPublicKey(pubKey string, forceChanged bool) error {
+	c.added = append(c.added, pubKey)
+	c.addedForce = append(c.addedForce, forceChanged)
+	return nil
+}
+
+func (c *recordingCryptor) RemovePublicKey(pubKey string, forceChanged bool) error {
+	c.removed = append(c.removed, pubKey)
+	c.removedForce = append(c.removedForce, forceChanged)
+	return nil
+}
+
+type fakeProvisioner struct {
+	provisioner.Provisioner
+
+	cryptor secrets.Cryptor
+}
+
+func (p *fakeProvisioner) Cryptor() secrets.Cryptor { return p.cryptor }
+
+// TestPublicKeyCommandsActOnEveryKey pins the multi-key form the secrets guide
+// documents (`sc secrets allow "key1" "key2"`). Both commands used to read
+// args[0] only, so every key after the first was silently dropped — the command
+// reported success while the teammate it named still could not read anything.
+// It also pins that -F reaches the cryptor on BOTH halves of the operation: the
+// reveal and the re-encryption each run ensureDiffAcceptable independently, so
+// a force that covers only one of them still prints plaintext and still blocks.
+func TestPublicKeyCommandsActOnEveryKey(t *testing.T) {
+	const key1 = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC one@example.com"
+	const key2 = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC two@example.com"
+
+	run := func(t *testing.T, args ...string) *recordingCryptor {
+		t.Helper()
+		cryptor := &recordingCryptor{}
+		sCmd := &secretsCmd{Root: &root_cmd.RootCmd{Provisioner: &fakeProvisioner{cryptor: cryptor}}}
+		secretsCommand := &cobra.Command{Use: "secrets", SilenceUsage: true, SilenceErrors: true}
+		secretsCommand.AddCommand(NewAllowCmd(sCmd), NewDisallowCmd(sCmd))
+		root := &cobra.Command{Use: "sc", SilenceUsage: true, SilenceErrors: true}
+		root.AddCommand(secretsCommand)
+		root.SetArgs(append([]string{"secrets"}, args...))
+		root.SetOut(&strings.Builder{})
+		root.SetErr(&strings.Builder{})
+
+		Expect(root.Execute()).To(Succeed())
+		return cryptor
+	}
+
+	t.Run("allow grants every key", func(t *testing.T) {
+		RegisterTestingT(t)
+		clearAgentEnv(t)
+
+		cryptor := run(t, "allow", "--force", key1, key2)
+		Expect(cryptor.added).To(Equal([]string{key1, key2}))
+		Expect(cryptor.addedForce).To(Equal([]bool{true, true}))
+		Expect(cryptor.decryptAllForce).To(Equal([]bool{true}))
+	})
+
+	t.Run("disallow revokes every key", func(t *testing.T) {
+		RegisterTestingT(t)
+		clearAgentEnv(t)
+
+		cryptor := run(t, "disallow", "-F", key1, key2)
+		Expect(cryptor.removed).To(Equal([]string{key1, key2}))
+		Expect(cryptor.removedForce).To(Equal([]bool{true, true}))
+		Expect(cryptor.decryptAllForce).To(Equal([]bool{true}))
+	})
+
+	t.Run("a human session without -F stays interactive", func(t *testing.T) {
+		RegisterTestingT(t)
+		clearAgentEnv(t)
+
+		cryptor := run(t, "allow", key1)
+		Expect(cryptor.added).To(Equal([]string{key1}))
+		Expect(cryptor.addedForce).To(Equal([]bool{false}))
+		Expect(cryptor.decryptAllForce).To(Equal([]bool{false}))
+	})
+}
