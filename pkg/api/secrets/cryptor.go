@@ -59,10 +59,14 @@ type Cryptor interface {
 	PublicKey() string
 	PrivateKey() string
 	Workdir() string
-	// AddPublicKey allow another public key to encrypt secrets
-	AddPublicKey(pubKey string) error
-	// RemovePublicKey remove public key from encrypting secrets
-	RemovePublicKey(pubKey string) error
+	// AddPublicKey allow another public key to encrypt secrets. forceChanged
+	// skips the interactive diff+confirmation the re-encryption would otherwise
+	// run (see ensureDiffAcceptable), which prints the registry files' plaintext
+	// contents to the console.
+	AddPublicKey(pubKey string, forceChanged bool) error
+	// RemovePublicKey remove public key from encrypting secrets. forceChanged
+	// has the same meaning as in AddPublicKey.
+	RemovePublicKey(pubKey string, forceChanged bool) error
 	// GetKnownPublicKeys return all public keys
 	GetKnownPublicKeys() []string
 

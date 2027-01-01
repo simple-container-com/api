@@ -271,7 +271,7 @@ func TestRemovePublicKey_OutputAndBehavior(t *testing.T) {
 				anotherPubKeyString := strings.TrimSpace(string(anotherPubKeySSH))
 
 				// Add the key
-				Expect(c.AddPublicKey(anotherPubKeyString)).To(BeNil())
+				Expect(c.AddPublicKey(anotherPubKeyString, false)).To(BeNil())
 				Expect(c.ReadSecretFiles()).To(BeNil())
 
 				// Verify key exists
@@ -310,7 +310,7 @@ func TestRemovePublicKey_OutputAndBehavior(t *testing.T) {
 				anotherPubKeyString := strings.TrimSpace(string(anotherPubKeySSH))
 
 				// Add the key
-				Expect(c.AddPublicKey(anotherPubKeyString)).To(BeNil())
+				Expect(c.AddPublicKey(anotherPubKeyString, false)).To(BeNil())
 				Expect(c.ReadSecretFiles()).To(BeNil())
 
 				// Mock console writer
@@ -361,7 +361,7 @@ func TestRemovePublicKey_OutputAndBehavior(t *testing.T) {
 			keyToRemove := tc.setupFunc(t, got, consoleWriterMock)
 
 			// Call RemovePublicKey
-			err = got.RemovePublicKey(keyToRemove)
+			err = got.RemovePublicKey(keyToRemove, false)
 
 			if tc.expectError {
 				Expect(err).NotTo(BeNil())
@@ -425,7 +425,7 @@ func TestRemovePublicKey_WriteLock(t *testing.T) {
 	anotherPubKeyString := strings.TrimSpace(string(anotherPubKeySSH))
 
 	// Add the key
-	Expect(got.AddPublicKey(anotherPubKeyString)).To(BeNil())
+	Expect(got.AddPublicKey(anotherPubKeyString, false)).To(BeNil())
 	Expect(got.ReadSecretFiles()).To(BeNil())
 
 	// Verify key exists before removal
@@ -436,7 +436,7 @@ func TestRemovePublicKey_WriteLock(t *testing.T) {
 	// 1. Successfully removing the key (no race condition errors)
 	// 2. The key is actually removed from the secrets map
 	// 3. The changes are persisted via MarshalSecretsFile
-	err = got.RemovePublicKey(anotherPubKeyString)
+	err = got.RemovePublicKey(anotherPubKeyString, false)
 	Expect(err).To(BeNil())
 
 	// Verify key was removed

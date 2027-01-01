@@ -484,7 +484,7 @@ func TestPersistenceFailures_Propagate(t *testing.T) {
 		Expect(err).ToNot(HaveOccurred())
 
 		clobberSecretsFile(t, wd)
-		err = c.AddPublicKey(strings.TrimSpace(string(sshPub)))
+		err = c.AddPublicKey(strings.TrimSpace(string(sshPub)), false)
 		Expect(err).To(HaveOccurred())
 	})
 
@@ -520,9 +520,9 @@ func TestPersistenceFailures_Propagate(t *testing.T) {
 		Expect(err).ToNot(HaveOccurred())
 		keyStr := strings.TrimSpace(string(sshPub))
 
-		Expect(c.AddPublicKey(keyStr)).To(Succeed())
+		Expect(c.AddPublicKey(keyStr, false)).To(Succeed())
 		clobberSecretsFile(t, wd)
-		err = c.RemovePublicKey(keyStr)
+		err = c.RemovePublicKey(keyStr, false)
 		Expect(err).To(HaveOccurred())
 	})
 }
@@ -535,7 +535,7 @@ func TestRemovePublicKey_NotFound(t *testing.T) {
 	c, _, cleanup := newTestCryptor(t)
 	defer cleanup()
 
-	err := c.RemovePublicKey("ssh-rsa AAAAnonexistent")
+	err := c.RemovePublicKey("ssh-rsa AAAAnonexistent", false)
 	Expect(err).To(HaveOccurred())
 	Expect(err.Error()).To(ContainSubstring("not found in secrets"))
 }
@@ -934,7 +934,7 @@ func TestAddPublicKey_NormalizesAlias(t *testing.T) {
 	normalized := strings.TrimSpace(string(sshPub))
 	withAlias := normalized + " someone@somewhere"
 
-	Expect(c.AddPublicKey(withAlias)).To(Succeed())
+	Expect(c.AddPublicKey(withAlias, false)).To(Succeed())
 	keys := c.GetKnownPublicKeys()
 	Expect(keys).To(ContainElement(normalized))
 	Expect(keys).ToNot(ContainElement(withAlias))

@@ -65,7 +65,7 @@ func TestAddPublicKeyAliasDeduplication(t *testing.T) {
 		initialCount := len(initialKeys)
 
 		// Add RSA key without alias
-		err := cryptor.AddPublicKey(rsaKeyWithoutAlias)
+		err := cryptor.AddPublicKey(rsaKeyWithoutAlias, false)
 		Expect(err).To(BeNil())
 
 		keysAfterFirst := cryptor.GetKnownPublicKeys()
@@ -73,7 +73,7 @@ func TestAddPublicKeyAliasDeduplication(t *testing.T) {
 		Expect(keysAfterFirst).To(ContainElement(rsaKeyWithoutAlias))
 
 		// Add the same RSA key with alias - should this create a duplicate?
-		err = cryptor.AddPublicKey(rsaKeyWithAlias1)
+		err = cryptor.AddPublicKey(rsaKeyWithAlias1, false)
 		Expect(err).To(BeNil())
 
 		keysAfterAlias := cryptor.GetKnownPublicKeys()
@@ -98,7 +98,7 @@ func TestAddPublicKeyAliasDeduplication(t *testing.T) {
 		initialCount := len(initialKeys)
 
 		// Add RSA key with alias first
-		err := cryptor.AddPublicKey(rsaKeyWithAlias3)
+		err := cryptor.AddPublicKey(rsaKeyWithAlias3, false)
 		Expect(err).To(BeNil())
 
 		keysAfterFirst := cryptor.GetKnownPublicKeys()
@@ -118,11 +118,11 @@ func TestAddPublicKeyAliasDeduplication(t *testing.T) {
 		initialCount := len(initialKeys)
 
 		// Add multiple versions with different aliases
-		err := cryptor.AddPublicKey(ed25519KeyWithAlias1)
+		err := cryptor.AddPublicKey(ed25519KeyWithAlias1, false)
 		Expect(err).To(BeNil())
-		err = cryptor.AddPublicKey(ed25519KeyWithAlias2)
+		err = cryptor.AddPublicKey(ed25519KeyWithAlias2, false)
 		Expect(err).To(BeNil())
-		err = cryptor.AddPublicKey(ed25519KeyWithoutAlias)
+		err = cryptor.AddPublicKey(ed25519KeyWithoutAlias, false)
 		Expect(err).To(BeNil())
 
 		keysAfterMultiple := cryptor.GetKnownPublicKeys()
