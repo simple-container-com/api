@@ -4,12 +4,17 @@
 package pulumi
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
+
+	"github.com/simple-container-com/api/pkg/api/logger/color"
 )
 
 // The set of safe-to-replace types lives in `pkg/api` (see
@@ -261,6 +266,10 @@ const (
 	// that also creates the same type under a different name. See
 	// renameDrivenDeletes.
 	causeRename
+	// causeVersionBump is a rename whose two names are identical except
+	// for one number that went up. It is reported to the operator but
+	// does NOT fail the preview — see isVersionBumpRename.
+	causeVersionBump
 )
 
 // destructiveReplaceError is the sentinel preview returns when it
@@ -285,7 +294,13 @@ func (e *destructiveReplaceError) Error() string {
 
 	var replaces, renames []destructiveReplace
 	for _, r := range all {
-		if r.Cause == causeRename {
+		// Anything that is not an input-driven replace is a rename of some
+		// kind, and renames have their own section. A version bump should
+		// have been filtered out before it ever reached the error (see
+		// destructiveReplaceError), but if it does arrive — the escape hatch
+		// path, a future caller — it must not be described as an input the
+		// operator changed.
+		if r.Cause != causeInputReplace {
 			renames = append(renames, r)
 			continue
 		}
@@ -386,6 +401,117 @@ func destructiveReplaceErrorFrom(replaces []destructiveReplace) error {
 		return nil
 	}
 	return &destructiveReplaceError{Replaces: replaces}
+}
+
+// digitRunRe matches one run of decimal digits. Used to compare two
+// resource names digit-run by digit-run.
+var digitRunRe = regexp.MustCompile(`[0-9]+`)
+
+// versionBumpSentinel stands in for a digit run while the two names'
+// non-numeric skeletons are compared. One sentinel per run regardless of
+// the run's length, so `key-v9` and `key-v10` compare as the same shape.
+const versionBumpSentinel = "\x00"
+
+// isVersionBumpRename reports whether two URNs are the same name with one
+// number increased — `…::ci-key-v1` becoming `…::ci-key-v2`.
+//
+// Why this is exempt from the guard (incident 2027-01-01, postmortem item
+// 7). A credential whose resource name carries its version is rotated by
+// typing the next number, and Pulumi matches by name, so the plan is an
+// independent create of v2 plus an independent delete of v1 — exactly the
+// rename shape the guard refuses. During the incident that meant every key
+// rotation needed SC_ALLOW_DESTRUCTIVE_REPLACE=1, which switches the guard
+// off for the WHOLE deploy: to rotate one key the operator had to stop
+// checking every other resource in the stack, on the deploy where checking
+// mattered most. An escape hatch that has to be used routinely is not an
+// escape hatch.
+//
+// Why the shape is safe to read as deliberate. The accidental rename this
+// guard was written for is a name segment that arrived EMPTY — api's own
+// `dist.simple-container.com-record` became `-record` because the domain
+// reached the registrar empty (2026-11-09). A missing value renders as
+// nothing, never as "the same name with 2 where 1 was": a number only goes
+// up because somebody typed it. Both halves are load-bearing, so a
+// DECREASE stays guarded (that is a rollback to a name that may still hold
+// the old object) and so does a change in any other part of the name.
+//
+// The trade-off, stated rather than hidden: the rule is about the name's
+// shape, not the resource's type, so bumping a number in the name of a
+// resource that holds data — `data-bucket-1` to `data-bucket-2` — is
+// waved through too, and the delete takes the data with it. That is why
+// the exemption is reported on the console (see warnVersionBumpRenames)
+// instead of being silent. Narrowing it to credential types was the
+// alternative; it was rejected because the types live in the plugins, so
+// the list would be incomplete on the day a new plugin ships and the
+// operator would be back to the global switch.
+func isVersionBumpRename(oldURN, newURN string) bool {
+	if oldURN == newURN {
+		return false
+	}
+	oldRuns := digitRunRe.FindAllString(oldURN, -1)
+	newRuns := digitRunRe.FindAllString(newURN, -1)
+	if len(oldRuns) == 0 || len(oldRuns) != len(newRuns) {
+		return false
+	}
+	if digitRunRe.ReplaceAllLiteralString(oldURN, versionBumpSentinel) !=
+		digitRunRe.ReplaceAllLiteralString(newURN, versionBumpSentinel) {
+		return false
+	}
+	bumped := 0
+	for i := range oldRuns {
+		if oldRuns[i] == newRuns[i] {
+			continue
+		}
+		// A run too long for an int is not a version; ParseInt failing keeps
+		// the resource guarded rather than exempting it on a parse we could
+		// not make.
+		oldNum, oldErr := strconv.ParseInt(oldRuns[i], 10, 64)
+		newNum, newErr := strconv.ParseInt(newRuns[i], 10, 64)
+		if oldErr != nil || newErr != nil || newNum <= oldNum {
+			return false
+		}
+		bumped++
+	}
+	// Exactly one number moved. Two or more is a different name that happens
+	// to contain numbers, not a version bump.
+	return bumped == 1
+}
+
+// splitVersionBumps separates the version-bump renames, which are
+// reported, from everything else, which fails the preview.
+func splitVersionBumps(all []destructiveReplace) (bumps, fatal []destructiveReplace) {
+	for _, r := range all {
+		if r.Cause == causeVersionBump {
+			bumps = append(bumps, r)
+			continue
+		}
+		fatal = append(fatal, r)
+	}
+	return bumps, fatal
+}
+
+// warnVersionBumpRenames tells the operator which live resources a version
+// bump is about to delete. The deploy proceeds — that is the point of the
+// exemption — but it proceeds out loud, because the rule reads the name's
+// shape and cannot know whether the object behind it holds data.
+func (p *pulumi) warnVersionBumpRenames(ctx context.Context, bumps []destructiveReplace) {
+	for _, bump := range bumps {
+		p.logger.Warn(ctx, "%s", color.YellowFmt(
+			"version bump: %s (%s) will be DELETED and %s created in its place. "+
+				"The two names differ only by a number that went up, so this is taken as a deliberate rotation "+
+				"and %s is not required. If that resource holds data you cannot regenerate, stop this deploy now.",
+			bump.URN, bump.Type, bump.NewURN, envAllowDestructiveReplace))
+	}
+}
+
+// destructiveReplaceError drains the trackers, reports the version bumps
+// and returns the sentinel for whatever is left. Every preview /
+// provision / deploy call site goes through here, so the exemption and
+// its warning cannot be wired into one path and forgotten in another.
+func (p *pulumi) destructiveReplaceError(ctx context.Context) error {
+	bumps, fatal := splitVersionBumps(p.drainDestructiveReplaces())
+	p.warnVersionBumpRenames(ctx, bumps)
+	return destructiveReplaceErrorFrom(fatal)
 }
 
 // helmChartChildMarker is the URN fragment of a resource a helm v4 Chart

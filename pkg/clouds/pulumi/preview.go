@@ -33,7 +33,7 @@ func (p *pulumi) previewStack(ctx context.Context, cfg *api.ConfigFile, stack ap
 	if err != nil {
 		return nil, annotateNullSecretCheckpointError(err)
 	}
-	if err := destructiveReplaceErrorFrom(p.drainDestructiveReplaces()); err != nil {
+	if err := p.destructiveReplaceError(ctx); err != nil {
 		return nil, err
 	}
 	res := p.toPreviewResult(stackSource.Name(), previewResult)
@@ -63,7 +63,7 @@ func (p *pulumi) previewChildStack(ctx context.Context, cfg *api.ConfigFile, sta
 	if err != nil {
 		return nil, annotateNullSecretCheckpointError(err)
 	}
-	if err := destructiveReplaceErrorFrom(p.drainDestructiveReplaces()); err != nil {
+	if err := p.destructiveReplaceError(ctx); err != nil {
 		return nil, err
 	}
 	res := p.toPreviewResult(stackSource.Name(), previewResult)

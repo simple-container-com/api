@@ -299,6 +299,11 @@ func isDestructiveDelete(meta apitype.StepEventMetadata) bool {
 // being asked to confirm something worth confirming, and the escape
 // hatch is one deploy wide. Tightening it further would need a notion
 // of resource identity the event stream does not carry.
+//
+// One pair is classified rather than refused: a name whose only change
+// is a number that went up is a deliberate version bump, recorded with
+// causeVersionBump so the preview reports it instead of failing. See
+// isVersionBumpRename for why that shape is read as deliberate.
 func (p *pulumi) renameDrivenDeletes() []destructiveReplace {
 	var out []destructiveReplace
 	for _, candidate := range p.deleteCandidates {
@@ -306,10 +311,14 @@ func (p *pulumi) renameDrivenDeletes() []destructiveReplace {
 			if created == candidate.URN {
 				continue
 			}
+			cause := causeRename
+			if isVersionBumpRename(candidate.URN, created) {
+				cause = causeVersionBump
+			}
 			out = append(out, destructiveReplace{
 				URN:    candidate.URN,
 				Type:   candidate.Type,
-				Cause:  causeRename,
+				Cause:  cause,
 				NewURN: created,
 			})
 			break
