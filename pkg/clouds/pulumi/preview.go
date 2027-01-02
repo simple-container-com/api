@@ -151,14 +151,10 @@ func (p *pulumi) toOutputsResult(stackName string, result auto.OutputMap) *api.O
 }
 
 func (p *pulumi) toUpdateResult(stackName string, result auto.UpResult) *api.UpdateResult {
-	changes := map[string]int{}
-	if result.Summary.ResourceChanges != nil {
-		changes = *result.Summary.ResourceChanges
-	}
 	return &api.UpdateResult{
 		StackName:  stackName,
 		Summary:    logger.Redact(result.StdOut),
-		Operations: changes,
+		Operations: resourceChanges(result.Summary.ResourceChanges),
 	}
 }
 
@@ -174,16 +170,21 @@ func (p *pulumi) toPreviewResult(stackName string, result auto.PreviewResult) *a
 
 func (p *pulumi) toDestroyResult(result auto.DestroyResult) *api.DestroyResult {
 	return &api.DestroyResult{
-		Operations: lo.MapValues(*result.Summary.ResourceChanges, func(value int, key string) int {
-			return int(value)
-		}),
+		Operations: resourceChanges(result.Summary.ResourceChanges),
 	}
 }
 
 func (p *pulumi) toRefreshResult(result auto.RefreshResult) *api.RefreshResult {
 	return &api.RefreshResult{
-		Operations: lo.MapValues(*result.Summary.ResourceChanges, func(value int, key string) int {
-			return int(value)
-		}),
+		Operations: resourceChanges(result.Summary.ResourceChanges),
 	}
+}
+
+// resourceChanges copies the change counts of an operation summary. An
+// operation that changed nothing can report no counts at all.
+func resourceChanges(changes *map[string]int) map[string]int {
+	if changes == nil {
+		return map[string]int{}
+	}
+	return lo.MapValues(*changes, func(value int, _ string) int { return value })
 }
