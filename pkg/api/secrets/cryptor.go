@@ -50,7 +50,10 @@ type Cryptor interface {
 	// would otherwise print the file's plaintext contents to the console.
 	AddFile(path string, forceChanged bool) error
 	RemoveFile(path string) error
-	DecryptAll(forceChanged bool) error
+	// DecryptAll reveals every registry file. forceChanged skips the interactive
+	// diff+confirmation entirely; opts select what a shown diff prints
+	// (WithDiffDisplay(DiffFilesOnly) keeps plaintext off the console).
+	DecryptAll(forceChanged bool, opts ...DiffOption) error
 	EncryptChanged(force bool, forceChanged bool) error
 	ReadSecretFiles() error
 	MarshalSecretsFile() error
@@ -62,11 +65,13 @@ type Cryptor interface {
 	// AddPublicKey allow another public key to encrypt secrets. forceChanged
 	// skips the interactive diff+confirmation the re-encryption would otherwise
 	// run (see ensureDiffAcceptable), which prints the registry files' plaintext
-	// contents to the console.
-	AddPublicKey(pubKey string, forceChanged bool) error
+	// contents to the console. opts select what a shown diff prints; `sc secrets
+	// allow` passes WithDiffDisplay(DiffFilesOnly) so the default path reports
+	// only which files drifted, never their content.
+	AddPublicKey(pubKey string, forceChanged bool, opts ...DiffOption) error
 	// RemovePublicKey remove public key from encrypting secrets. forceChanged
-	// has the same meaning as in AddPublicKey.
-	RemovePublicKey(pubKey string, forceChanged bool) error
+	// and opts have the same meaning as in AddPublicKey.
+	RemovePublicKey(pubKey string, forceChanged bool, opts ...DiffOption) error
 	// GetKnownPublicKeys return all public keys
 	GetKnownPublicKeys() []string
 
