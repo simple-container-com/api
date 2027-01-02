@@ -299,23 +299,58 @@ func isDestructiveDelete(meta apitype.StepEventMetadata) bool {
 // being asked to confirm something worth confirming, and the escape
 // hatch is one deploy wide. Tightening it further would need a notion
 // of resource identity the event stream does not carry.
+//
+// One pair is classified rather than refused: a credential whose name
+// gained or raised a version number is a deliberate rotation, recorded
+// with causeVersionBump so the preview reports it instead of failing. See
+// isVersionBumpRename for why that shape is read as deliberate.
 func (p *pulumi) renameDrivenDeletes() []destructiveReplace {
 	var out []destructiveReplace
 	for _, candidate := range p.deleteCandidates {
-		for _, created := range p.createdURNsByType[candidate.Type] {
-			if created == candidate.URN {
-				continue
-			}
-			out = append(out, destructiveReplace{
-				URN:    candidate.URN,
-				Type:   candidate.Type,
-				Cause:  causeRename,
-				NewURN: created,
-			})
-			break
+		partner, cause := p.renamePartnerFor(candidate)
+		if partner == "" {
+			continue
 		}
+		out = append(out, destructiveReplace{
+			URN:    candidate.URN,
+			Type:   candidate.Type,
+			Cause:  cause,
+			NewURN: partner,
+		})
 	}
 	return out
+}
+
+// renamePartnerFor picks the create that explains a held delete, and says
+// what kind of rename the pair is.
+//
+// Every create of the type is searched for a version-bump partner BEFORE
+// any other create is accepted. Taking the first create instead — which is
+// what this did — breaks as soon as one stack rotates two keys: the plan
+// holds deletes for A-v1 and B-v1 and creates for A-v2 and B-v2, and
+// pairing A-v1 with whichever create the event stream happened to emit
+// first reads as a plain rename and refuses the preview. Event order is
+// not something the operator controls, so a rule that depends on it fails
+// on half the plans and passes on the other half.
+//
+// The fallback is unchanged: with no bump partner, the first create of the
+// same type is named as the rename's other half. It is a guess, and the
+// message says "the plan creates … instead" rather than claiming the two
+// are the same resource.
+func (p *pulumi) renamePartnerFor(candidate renameDeleteCandidate) (string, destructiveCause) {
+	var fallback string
+	for _, created := range p.createdURNsByType[candidate.Type] {
+		if created == candidate.URN {
+			continue
+		}
+		if isVersionBumpRename(candidate.Type, candidate.URN, created) {
+			return created, causeVersionBump
+		}
+		if fallback == "" {
+			fallback = created
+		}
+	}
+	return fallback, causeRename
 }
 
 // drainDestructiveReplaces returns everything the trackers caught and

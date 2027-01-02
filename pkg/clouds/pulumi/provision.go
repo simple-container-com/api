@@ -61,7 +61,7 @@ func (p *pulumi) provisionStack(ctx context.Context, cfg *api.ConfigFile, stack 
 		if err != nil {
 			return annotateNullSecretCheckpointError(err)
 		}
-		if err := destructiveReplaceErrorFrom(p.drainDestructiveReplaces()); err != nil {
+		if err := p.destructiveReplaceError(ctx); err != nil {
 			return err
 		}
 		p.logger.Info(ctx, "%s", color.GreenFmt("Preview summary: \n%s", p.toPreviewResult(stackSource.Name(), previewResult)))
