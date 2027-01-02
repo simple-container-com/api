@@ -53,6 +53,14 @@ func ampersandPassword() string {
 	return v[:6] + "&" + v[6:]
 }
 
+// referenceWithTail is a value that begins as a `${...}` reference and ends as
+// a credential. Unquoted, it is the form that reached a log whole: the value
+// class stopped at the closing brace, which made the truncated reference in
+// front read as the whole value, and the secret behind it was never looked at.
+func referenceWithTail(seed string) string {
+	return "${prefix}" + fakeValue(seed)
+}
+
 // The renderings the key-name rules do not reach. Each case is also redacted a
 // second time: the logger redacts every line it prints, and some callers redact
 // their own input first, so a replacement must survive being made twice.
@@ -173,6 +181,69 @@ func TestRedactRemovesMoreCredentialFormats(t *testing.T) {
 			`~ password: ${secret:db-password} => ${secret:db-password-2}`,
 			`~ password: ${secret:db-password} => ${secret:db-password-2}`,
 		},
+		"an assigned reference is not a secret": {
+			`DB_PASSWORD=${secret:db-password}`,
+			`DB_PASSWORD=${secret:db-password}`,
+		},
+		"a reference in a query string is not a secret": {
+			`GET /hook?api_key=${secret:api-key}&dry_run=true`,
+			`GET /hook?api_key=${secret:api-key}&dry_run=true`,
+		},
+		// A value that begins as a reference and ends as a secret, in each of the
+		// renderings that carry one unquoted. The quoted rendering is the case
+		// above it; these are the ones the closing brace hid.
+		"an unquoted reference with a secret after it": {
+			`password: ` + referenceWithTail("uq1"),
+			`password: [redacted]`,
+		},
+		"an unquoted reference with a secret after it, against the colon": {
+			`password:` + referenceWithTail("uq2"),
+			`password:[redacted]`,
+		},
+		"an assigned reference with a secret after it": {
+			`DB_PASSWORD=` + referenceWithTail("uq3"),
+			`DB_PASSWORD=[redacted]`,
+		},
+		"a reference with a secret after it in a query string": {
+			`GET /hook?api_key=` + referenceWithTail("uq4") + `&dry_run=true`,
+			`GET /hook?api_key=[redacted]&dry_run=true`,
+		},
+		// Where the tail ends. Each of these characters closes a value in some
+		// rendering, and what follows it belongs to the log, not to the secret.
+		"a tail ending at a comma keeps the next field": {
+			`{token=` + referenceWithTail("tc") + `, region=eu-central-1}`,
+			`{token=[redacted], region=eu-central-1}`,
+		},
+		"a tail ending at a semicolon": {
+			`export PASSWORD=` + referenceWithTail("ts") + `; echo done`,
+			`export PASSWORD=[redacted]; echo done`,
+		},
+		"a tail ending at a closing parenthesis": {
+			`connect(password: ` + referenceWithTail("tp") + `)`,
+			`connect(password: [redacted])`,
+		},
+		"a tail ending at a closing brace": {
+			`{password: ` + referenceWithTail("tb") + `}`,
+			`{password: [redacted]}`,
+		},
+		"a tail ending at a closing bracket": {
+			`args: [password=` + referenceWithTail("tk") + `]`,
+			`args: [password=[redacted]]`,
+		},
+		"a tail ending at an escape": {
+			`password: ` + referenceWithTail("te") + `\nnext line`,
+			`password: [redacted]\nnext line`,
+		},
+		// What cannot start a value. `[` keeps Redact idempotent, and `-` leaves
+		// PEM armour to the key rules, which replace the block as a whole.
+		"an already-redacted unquoted value is left alone": {
+			`password: [redacted]`,
+			`password: [redacted]`,
+		},
+		"a value starting with a dash is left to the key rules": {
+			"private_key: -----BEGIN PRIVATE KEY-----\n" + fakeSecret(64) + "\n-----END PRIVATE KEY-----",
+			"private_key: -----[redacted] PRIVATE KEY-----",
+		},
 		"a placeholder is not a secret": {
 			`~ apiKey: "[secret]" => "[secret]"`,
 			`~ apiKey: "[secret]" => "[secret]"`,
@@ -248,6 +319,10 @@ func TestRedactIsIdempotentOverEveryFormat(t *testing.T) {
 		"DB_PASSWORD=" + ampersandPassword() + " AWS_REGION=eu-central-1",
 		"{\n  \"name\": \"DB_PASSWORD\",\n  \"value\": \"" + pw + "\"\n}",
 		`password: "${prefix}` + pw + `"`,
+		`password: ${prefix}` + pw,
+		"DB_PASSWORD=${prefix}" + pw,
+		`{token=${prefix}` + pw + `, region=eu-central-1}`,
+		`password: ${secret:db-password}`,
 		"resp: " + keyID + "," + secret + ",eu-central-1",
 		`password: "${secret:db-password}"`,
 		"Resources: 3 to update, 12 unchanged",

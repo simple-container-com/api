@@ -77,7 +77,20 @@ const (
 	// Redact stays idempotent (the logger redacts every line it prints, so a
 	// caller that redacted its own input first must not get a mangled marker);
 	// and `-`, which is how PEM armour starts, left to the key rules above.
-	credentialValue = `[^\s"',;}\)\]\[\\-][^\s"',;}\)\]\[\\]*`
+	credentialValue = `(?:` + referenceHead + valueTail + `|[^\s"',;}\)\]\[\\-]` + valueTail + `)`
+	// referenceHead is a whole `${...}` reference, taken together with the tail
+	// after it so that the value handed to keepValue is the complete one. Read
+	// only as far as the closing brace, `${x}` and `${x}secret` look alike, and
+	// the second one ends in a credential. An inner brace is not part of a
+	// reference, so a nested one falls to the alternative above and is redacted
+	// rather than kept: that costs a little readability in a diff, never a
+	// secret.
+	referenceHead = `\$\{[^{}]*\}`
+	// valueTail is the rest of a value, and the tail after a reference: both end
+	// at the first character that closes a value in any rendering, so
+	// `{token: ${x}secret, region: eu-central-1}` gives up the token and keeps
+	// the region.
+	valueTail = `[^\s"',;}\)\]\[\\]*`
 )
 
 // Redact returns s with private key material and credential values replaced.

@@ -36,8 +36,11 @@ var (
 	// `NAME=value` anywhere else, with no token boundary in front of it, so a
 	// credential on a command line or in an environment is caught too. Here `&`
 	// is an ordinary character: a generated password may contain one, and
-	// stopping at it left the rest of the password in the log.
-	assignedCredential = regexp.MustCompile(`(?i)(` + credentialWord + `=)` + assignedValue)
+	// stopping at it left the rest of the password in the log. A `?` or `&` in
+	// front of the name is what the rule above owns, and is excluded here: a
+	// redacted value cannot match twice, but a value that rule *keeps* can, and
+	// this one would read the `&` after it as part of the value.
+	assignedCredential = regexp.MustCompile(`(?i)((?:^|[^?&])` + credentialWord + `=)` + assignedValue)
 	// A Telegram bot token, in the URL it is used in and on its own. The bot id
 	// before the colon is kept: it names the bot, not the secret. The host is
 	// deliberately not part of the pattern — it is public — and the `bot` prefix
@@ -52,9 +55,10 @@ var (
 	// of it whose letter would otherwise count as part of the run.
 	secretKeyRun = regexp.MustCompile(`(\\[nrt])?[A-Za-z0-9/+]{40,}`)
 	// A value that is nothing but a `${...}` reference. The closing brace is
-	// optional because the unquoted value class ends at it, so this is handed
-	// the opening brace without its closing one.
-	singleReference = regexp.MustCompile(`^\$\{[^{}]*\}?$`)
+	// required: every value class hands this the reference together with the
+	// tail after it, so a value that merely begins with one is told apart from
+	// one that is only a reference.
+	singleReference = regexp.MustCompile(`^\$\{[^{}]*\}$`)
 )
 
 const (
@@ -74,9 +78,13 @@ const (
 	nameValueGap = gap + `,?` + gap + `(?:\r?\n` + gap + `[~+-]?` + gap + `)?`
 	// queryValue is a value in a query string, which ends at the `&` before the
 	// next parameter. assignedValue is the same without that terminator. Both
-	// exclude a leading `[`, so an already-replaced value reads as no value.
-	queryValue    = `[^\s"'\\&,;=)}\]$\[-][^\s"'\\&,;)}\]]*`
-	assignedValue = `[^\s"'\\,;=)}\]$\[-][^\s"'\\,;)}\]]*`
+	// take a `${...}` reference whole, for the reason referenceHead gives, and
+	// both exclude a leading `[`, so an already-replaced value reads as no
+	// value.
+	queryValue    = `(?:` + referenceHead + queryTail + `|[^\s"'\\&,;=)}\]$\[-]` + queryTail + `)`
+	assignedValue = `(?:` + referenceHead + assignedTail + `|[^\s"'\\,;=)}\]$\[-]` + assignedTail + `)`
+	queryTail     = `[^\s"'\\&,;)}\]]*`
+	assignedTail  = `[^\s"'\\,;)}\]]*`
 	// gap is what a renderer puts between a name and its value besides
 	// whitespace: an ANSI colour escape, or the colour tag Pulumi's own
 	// renderer emits.
