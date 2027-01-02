@@ -23,7 +23,8 @@ import (
 // call passed — an access key and a secret key among it. Redact therefore also
 // replaces the value of a key whose name says it is a credential, wherever the
 // message renders that pair. Every line the logger prints goes through here, so
-// this covers each printer at once rather than one caller at a time.
+// this covers each printer at once rather than one caller at a time. The
+// renderings a key name alone does not reach are in redact_credentials.go.
 var (
 	// A PEM or PGP private key of any kind (PKCS#8, RSA, EC, OpenSSH, encrypted),
 	// with real or escaped (\n, \\n) line breaks. A block cut off before its END
@@ -76,7 +77,25 @@ const (
 	// Redact stays idempotent (the logger redacts every line it prints, so a
 	// caller that redacted its own input first must not get a mangled marker);
 	// and `-`, which is how PEM armour starts, left to the key rules above.
-	credentialValue = `[^\s"',;}\)\]\[\\-][^\s"',;}\)\]\[\\]*`
+	credentialValue = `(?:` + reference + `|[^\s"',;}\)\]\[\\-])` + valueTail
+	// reference is a whole `${...}` reference. The closing brace is required:
+	// read only as far as the brace, `${x}` and `${x}secret` look alike, and the
+	// second one ends in a credential. An inner brace is not part of a
+	// reference, so a nested one falls to the plain run below and is redacted
+	// rather than kept: that costs a little readability in a diff, never a
+	// secret.
+	reference = `\$\{[^{}]*\}`
+	// valueTail is the rest of a value, read as a sequence of references and
+	// plain runs rather than as one run, because a `}` ends a value only when it
+	// is not the brace of a reference inside it: `token=sk-${env:STAGE}secret`
+	// is one value, and stopping at the brace handed back the secret behind it.
+	// A run therefore gives up at a `$` and the reference is taken whole, with a
+	// `$` that opens nothing matched on its own so that a password containing
+	// one is still read to its end. Every other rendering of the end of a value
+	// — whitespace, a quote, `, ; ) } ] \` — still ends it, so
+	// `{token: ${x}secret, region: eu-central-1}` gives up the token and keeps
+	// the region.
+	valueTail = `(?:` + reference + `|\$|[^\s"',;}\)\]\[\\$]+)*`
 )
 
 // Redact returns s with private key material and credential values replaced.
@@ -84,8 +103,9 @@ func Redact(s string) string {
 	s = privateKeyBlock.ReplaceAllString(s, "-----"+redacted+" PRIVATE KEY-----")
 	s = privateKeyTail.ReplaceAllString(s, redacted+" -----END PRIVATE KEY-----")
 	s = privateKeyID.ReplaceAllString(s, "${1}"+redacted)
-	s = credentialProtoField.ReplaceAllString(s, "${1}"+redacted)
-	s = credentialField.ReplaceAllString(s, "${1}"+redacted)
+	s = redactCredentials(s)
+	s = redactFieldValue(credentialProtoField, s)
+	s = redactFieldValue(credentialField, s)
 	s = awsAccessKeyID.ReplaceAllString(s, redacted)
 	return base64Run.ReplaceAllStringFunc(s, func(run string) string {
 		if holdsPrivateKey(run) {

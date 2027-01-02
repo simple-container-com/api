@@ -28,7 +28,7 @@ func TestPublicKeyCommandsHidePlaintextByDefault(t *testing.T) {
 
 	run := func(t *testing.T, args ...string) *recordingCryptor {
 		t.Helper()
-		cryptor := &recordingCryptor{}
+		cryptor := &recordingCryptor{currentKey: testEd25519PubKey(t), knownKeys: []string{key}}
 		sCmd := &secretsCmd{Root: &root_cmd.RootCmd{Provisioner: &fakeProvisioner{cryptor: cryptor}}}
 		secretsCommand := &cobra.Command{Use: "secrets", SilenceUsage: true, SilenceErrors: true}
 		secretsCommand.AddCommand(NewAllowCmd(sCmd), NewDisallowCmd(sCmd))
