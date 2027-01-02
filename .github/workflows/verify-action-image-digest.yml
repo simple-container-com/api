@@ -1,0 +1,173 @@
+name: Verify action image digest
+
+# Post-release check for the digest-pinned wrapper actions (see #713).
+#
+# Started by hand with the release tag as input. It asserts two separate
+# things, because each can be true without the other:
+#
+#   1. STATIC — every wrapper `action.yml` at the checked-out tag really
+#      carries `@sha256:<digest>`. A tag whose tree still said `:latest`
+#      would otherwise start a container perfectly well and pass.
+#   2. DYNAMIC — the runner accepts that reference and starts the container.
+#      The signal is a line the image's own entrypoint prints at startup,
+#      not the step's exit code: with inert inputs the action fails straight
+#      afterwards, by design, because it has nothing real to act on.
+#
+# The dynamic half is asserted from a SECOND job, reading the first job's
+# log. Reading it in the same job cannot work: the runner echoes each
+# `run:` script into that same log, so a step searching for a string would
+# find its own copy of it and pass whether or not the container ever ran.
+#
+# This proves the runner accepts and starts the digest reference. It does
+# NOT exercise the marketplace download path: a local action is loaded at
+# step time, whereas a `uses: owner/repo/path@tag` reference is resolved
+# during job setup. The remote-download half is covered separately by
+# whichever consumer workflow first moves to the tag.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release tag to verify (no `v` prefix, e.g. 2027.1.2)'
+        required: true
+        type: string
+
+jobs:
+  verify:
+    name: Start the pinned container
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.version }}
+          persist-credentials: false
+
+      - name: Assert every wrapper action pins a digest
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          # Mirrors the guard in push.yaml's `publish-git-tag`: count the
+          # files that reference the image at all, and require every one of
+          # them to name a digest. EXPECTED_ACTIONS catches an action added
+          # or renamed without anyone revisiting this check.
+          EXPECTED_ACTIONS=4    # deploy-client-stack, provision-parent-stack, destroy, cancel-stack
+          # `|| true`: grep exits 1 on no match and `pipefail` would abort the
+          # step before the messages below can explain what was missing.
+          total="$(grep -rlE 'docker://simplecontainer/github-actions(:|@)' --include=action.yml .github/actions | wc -l)" || true
+          pinned="$(grep -rlE 'docker://simplecontainer/github-actions@sha256:[0-9a-f]{64}' --include=action.yml .github/actions | wc -l)" || true
+          echo "tag ${VERSION}: action.yml files referencing the image: ${total}; pinned by digest: ${pinned}; expected: ${EXPECTED_ACTIONS}"
+          grep -rnE 'docker://simplecontainer/github-actions(:|@)[^'"'"']*' --include=action.yml .github/actions || true
+          if [ "${total}" -ne "${EXPECTED_ACTIONS}" ]; then
+            echo "::error::expected ${EXPECTED_ACTIONS} action.yml files to reference the image at tag ${VERSION}, found ${total}"
+            exit 1
+          fi
+          if [ "${pinned}" -ne "${total}" ]; then
+            echo "::error::tag ${VERSION} does not pin every wrapper action by digest (${pinned}/${total}); the release pipeline did not rewrite this tree"
+            exit 1
+          fi
+
+      - name: Run cancel-stack from the pinned digest
+        continue-on-error: true
+        uses: ./.github/actions/cancel-stack
+        with:
+          # Required inputs are supplied with inert literals, never secrets.
+          # The entrypoint prints its startup line before it reads either, and
+          # then fails to unmarshal these as a config — before any remote call.
+          stack-name: digest-smoke
+          sc-config: digest-smoke
+
+  assert:
+    name: Assert the entrypoint started
+    # Reads the `verify` job's log, so it must be a separate job and must run
+    # after it. If `verify` failed outright (bad tag, unpinned tree) there is
+    # nothing to assert and this is skipped along with it.
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read   # read this run's own job log
+    steps:
+      - name: Assert the entrypoint line was printed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          # Kept in step with the `name:` of the job above. A rename makes the
+          # lookup find nothing and this step fails, which is the safe way
+          # round: it never passes by matching the wrong job.
+          VERIFY_JOB_NAME: Start the pinned container
+        run: |
+          set -euo pipefail
+          # Assembled at run time from two pieces. The runner echoes this
+          # script into the log as well, and a literal here would be a string
+          # this step could match instead of the container's output — the
+          # reason the check lives in its own job at all. Belt and braces.
+          needle="$(printf 'Starting Simple Container %s Action: %s' 'GitHub' 'cancel-stack')"
+
+          # Two failures are possible below and they mean opposite things:
+          # the API would not answer (says NOTHING about the digest), or it
+          # answered and the line is absent (the container did not start).
+          # Each loop therefore records which of the two it ended on, so the
+          # final message names the real cause instead of always blaming the
+          # digest. `api_error` holds the last transport failure.
+          api_error=""
+
+          job_id=""
+          for attempt in 1 2 3 4 5; do
+            if matches="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
+              --jq '[.jobs[] | select(.name == env.VERIFY_JOB_NAME) | .id] | @tsv' 2>"${RUNNER_TEMP}/gh-jobs.err")"; then
+              api_error=""
+              count="$(printf '%s' "${matches}" | wc -w)"
+              if [ "${count}" -eq 1 ]; then
+                job_id="${matches}"
+                break
+              fi
+              echo "job lookup returned ${count} matches for '${VERIFY_JOB_NAME}', retrying (${attempt}/5)"
+            else
+              api_error="$(tr -d '\r' < "${RUNNER_TEMP}/gh-jobs.err" | head -3 | tr '\n' ' ')"
+              echo "job lookup call failed: ${api_error} — retrying (${attempt}/5)"
+            fi
+            sleep 5
+          done
+          if [ -z "${job_id}" ]; then
+            if [ -n "${api_error}" ]; then
+              echo "::error::could not LIST this run's jobs after 5 attempts: ${api_error}. This says nothing about the digest — the assertion was never made. Check the job's \`actions: read\` permission and the Actions API, then re-run."
+            else
+              echo "::error::the API answered but no job in this run is named '${VERIFY_JOB_NAME}'; if that job was renamed, update VERIFY_JOB_NAME in this step"
+            fi
+            exit 1
+          fi
+
+          fetched=no
+          for attempt in 1 2 3 4 5; do
+            if log="$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/${job_id}/logs" 2>"${RUNNER_TEMP}/gh-logs.err")"; then
+              if printf '%s' "${log}" | grep -qF "${needle}"; then
+                echo "PASS: the container started from the pinned digest and its entrypoint ran (tag ${VERSION})"
+                exit 0
+              fi
+              if [ -n "${log}" ]; then
+                # A non-empty log that lacks the line is the interesting case.
+                # It still gets the remaining attempts, because the tail of a
+                # just-finished job can arrive late.
+                fetched=yes
+                api_error=""
+                echo "log fetched but the startup line is absent, retrying (${attempt}/5)"
+              else
+                # HTTP 200 with nothing in it is not evidence either way.
+                echo "log fetch returned an empty body, retrying (${attempt}/5)"
+              fi
+            else
+              api_error="$(tr -d '\r' < "${RUNNER_TEMP}/gh-logs.err" | head -3 | tr '\n' ' ')"
+              echo "log fetch failed: ${api_error} — retrying (${attempt}/5)"
+            fi
+            sleep 5
+          done
+          if [ "${fetched}" = no ]; then
+            echo "::error::could not READ the '${VERIFY_JOB_NAME}' job log after 5 attempts${api_error:+: ${api_error}}. This says nothing about the digest — the assertion was never made. Check the job's \`actions: read\` permission and the Actions API, then re-run."
+            exit 1
+          fi
+          echo "::error::the entrypoint startup line is absent from the '${VERIFY_JOB_NAME}' log — the runner did not start the container from the pinned digest (tag ${VERSION})"
+          exit 1

@@ -14,9 +14,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-# Least-privilege root (CIS GHA 1.2). Only `docker-finalize` (welder
-# tag-release + deploy) and `finalize` (notify) need `contents: write`;
-# both grant it per-job below.
+# Least-privilege root (CIS GHA 1.2). Only `publish-git-tag` (release
+# branch + tag), `docker-finalize` (GitHub Release) and `finalize` (notify)
+# need `contents: write`; all three grant it per-job below.
 permissions:
   contents: read
 
@@ -1336,15 +1336,117 @@ jobs:
             -H "Authorization: JWT ${jwt}" \
             "https://hub.docker.com/v2/repositories/${IMAGE_REPO}/tags/${CI_TAG}/"
 
+  publish-git-tag:
+    name: Create release commit and push git tag
+    # No fleet requirement: this job compiles nothing. It checks out, rewrites
+    # four `action.yml` files, commits, tags and pushes. Same routing rule as
+    # `docker-finalize` for the same reason (see its comment).
+    runs-on: ${{ vars.FORGE_CI_RUNNER && fromJSON('["ubuntu-latest"]') || fromJSON('["blacksmith-8vcpu-ubuntu-2204"]') }}
+    timeout-minutes: 60
+    # Same gate the tag had while `docker-finalize` owned it: the release tag
+    # must not appear before the tests and the platform builds pass.
+    # `docker-build` is additionally what produces the digest pinned below.
+    needs: [prepare, build-setup, build-platforms, test, build-docs, docker-build]
+    permissions:
+      contents: write    # commits the release branch and pushes the release git tag
+    # Job-level, not step-level: `gh auth git-credential` reads GH_TOKEN from
+    # the environment when git pushes, so every step that runs git needs it.
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: fregante/setup-git-user@024bc0b8e177d7e77203b48dab6fb45666854b35  # v2.0.2
+      - name: configure git credential helper
+        run: gh auth setup-git
+      - name: download the github-actions image digest
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        with:
+          name: image-digest-github-actions
+          path: digests
+      # The composite actions in `.github/actions/` run a container image by
+      # reference, and a mutable tag there means a caller who pins this
+      # repository to a release still gets whatever that tag points at today.
+      # The release branch carries the same four actions pinned to the digest
+      # `docker-build` just built and cosign just signed, so pinning the
+      # action pins the image with it. `main` keeps its floating tag.
+      - name: create the release branch and pin action images to the built digest
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |-
+          set -euo pipefail
+          # `digests/github-actions.txt` holds `<repo>@sha256:<64 hex>`,
+          # written by docker-build from the push output cosign signed.
+          REF="$(cat digests/github-actions.txt)"
+          DIGEST="${REF#*@}"
+          if ! printf '%s' "${DIGEST}" | grep -qE '^sha256:[0-9a-f]{64}$'; then
+            echo "::error::digest artifact did not contain a sha256 reference: ${REF}"
+            exit 1
+          fi
+          git checkout -b "release/${VERSION}"
+          # Matches a tag OR an existing digest, so the rewrite is idempotent
+          # and survives the next change of the base tag on `main`. The `#`
+          # delimiter is deliberate: the alternation needs `|`.
+          find .github/actions -name action.yml -print0 | xargs -0 sed -i -E \
+            "s#(docker://simplecontainer/github-actions)(:[A-Za-z0-9._-]+|@sha256:[0-9a-f]{64})#\1@${DIGEST}#g"
+          # PR #284 switched the base tag from `:staging` to `:latest` and
+          # silently turned the preview pipeline's equivalent sed into a
+          # no-op, so assert the result rather than the match. Two
+          # conditions, because they fail differently:
+          #   * every reference to this image carries the digest we just
+          #     built — catches a rewrite that only half-applied;
+          #   * the number of files is exactly EXPECTED_ACTIONS — catches an
+          #     action added or renamed without anyone looking at this job,
+          #     and a `find` that silently stopped matching.
+          EXPECTED_ACTIONS=4    # deploy-client-stack, provision-parent-stack, destroy, cancel-stack
+          total="$(grep -rlE 'docker://simplecontainer/github-actions(:|@)' --include=action.yml .github/actions | wc -l)" || true
+          pinned="$(grep -rlF "docker://simplecontainer/github-actions@${DIGEST}" --include=action.yml .github/actions | wc -l)" || true
+          echo "action.yml files referencing the image: ${total}; pinned to ${DIGEST}: ${pinned}; expected: ${EXPECTED_ACTIONS}"
+          if [ "${total}" -ne "${pinned}" ]; then
+            echo "::error::expected every action.yml image reference to be pinned to ${DIGEST} (${pinned}/${total})"
+            exit 1
+          fi
+          if [ "${total}" -ne "${EXPECTED_ACTIONS}" ]; then
+            echo "::error::expected ${EXPECTED_ACTIONS} action.yml files to reference the image, found ${total}; if an action was added or removed, update EXPECTED_ACTIONS in this job deliberately"
+            exit 1
+          fi
+      - name: commit, tag and push
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |-
+          set -euo pipefail
+          # A no-op rewrite is legitimate: if `main` itself ever carries the
+          # digest that was just built, the tree is already correct and the
+          # tag should still be cut. Only `git commit` is skipped.
+          if git diff --quiet -- .github/actions; then
+            echo "::notice::action.yml already pins the built digest; tagging the unchanged tree"
+          else
+            git add .github/actions/*/action.yml
+            git commit -m "chore: release ${VERSION} - pin github-actions image by digest"
+          fi
+          # Never move a tag that already exists: it is a published release
+          # reference, and on a re-run it would point at a different tree.
+          if git ls-remote --exit-code --tags origin "refs/tags/${VERSION}" >/dev/null 2>&1; then
+            echo "::error::tag ${VERSION} already exists on origin; refusing to move it"
+            exit 1
+          fi
+          git tag "${VERSION}"
+          # One push, not two: if the branch landed and the tag push then
+          # failed, a re-run would find the branch already at this commit and
+          # hit a non-fast-forward. --atomic makes both refs land or neither.
+          git push --atomic origin "release/${VERSION}" "${VERSION}"
+
   docker-finalize:
-    name: Docker finalize (tag-release, deploy)
+    name: Docker finalize (deploy)
     # Routed to a GitHub-hosted runner whenever the fleet shape is ACTIVE —
     # the inverse of every other job's runs-on, and deliberate.
     #
     # This job has no fleet requirement. It compiles no Go and needs no RAM:
     # its work is tool installs, artifact downloads, one cosign sign-blob,
-    # `welder run tag-release`, and `welder deploy -e prod` — a Pulumi `up`
-    # plus a CDN upload. That is network/IO-bound work running on the one
+    # and `welder deploy -e prod` — a Pulumi `up` plus a CDN upload. That is
+    # network/IO-bound work running on the one
     # runner class this fleet is worst at: 6 oversubscribed vCPU with egress
     # through the fake-IP hijack the fleet design doc documents as
     # intermittently stalling. Measured on run 39227894781: 24.0 min — 27%
@@ -1363,9 +1465,9 @@ jobs:
     # FORGE_CI_RUNNER` restores Blacksmith here exactly as everywhere else.
     runs-on: ${{ vars.FORGE_CI_RUNNER && fromJSON('["ubuntu-latest"]') || fromJSON('["blacksmith-8vcpu-ubuntu-2204"]') }}
     timeout-minutes: 60
-    needs: [prepare, build-setup, build-platforms, test, build-docs, docker-build]
+    needs: [prepare, build-setup, build-platforms, test, build-docs, docker-build, publish-git-tag]
     permissions:
-      contents: write    # `welder run tag-release` pushes the release git tag
+      contents: write    # `scripts/create-github-release.sh` creates the GitHub Release
       id-token: write    # OIDC for keyless cosign sign-blob of sc.sh
       attestations: write
     steps:
@@ -1557,13 +1659,6 @@ jobs:
             echo "::warning::cosign sign-blob attempt ${attempt} failed for sc.sh; retrying"
             sleep $((attempt * 10))
           done
-      - name: Run tag-release task after images are built
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |-
-          gh auth setup-git
-          welder run tag-release
       - name: publish sc tool
         shell: bash
         env:
