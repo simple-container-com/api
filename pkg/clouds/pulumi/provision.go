@@ -76,7 +76,21 @@ func (p *pulumi) provisionStack(ctx context.Context, cfg *api.ConfigFile, stack 
 	return nil
 }
 
+// prepareStackForOperations opens the stack for an operation that saves it
+// (provision, deploy, destroy). It moves the stack to the configured secrets
+// provider, which re-encrypts and saves the state.
 func (p *pulumi) prepareStackForOperations(ctx context.Context, ref backend.StackReference, cfg *api.ConfigFile, program sdk.RunFunc) (auto.Stack, error) {
+	return p.prepareStack(ctx, ref, cfg, program, true)
+}
+
+// prepareStackForReading opens the stack for an operation that must leave the
+// state as it is: preview, outputs and cancel. The secrets provider is taken
+// from the state, so nothing is re-encrypted and nothing is saved.
+func (p *pulumi) prepareStackForReading(ctx context.Context, ref backend.StackReference, cfg *api.ConfigFile, program sdk.RunFunc) (auto.Stack, error) {
+	return p.prepareStack(ctx, ref, cfg, program, false)
+}
+
+func (p *pulumi) prepareStack(ctx context.Context, ref backend.StackReference, cfg *api.ConfigFile, program sdk.RunFunc, mayWrite bool) (auto.Stack, error) {
 	var stackSource auto.Stack
 	var err error
 	if program != nil {
@@ -84,7 +98,7 @@ func (p *pulumi) prepareStackForOperations(ctx context.Context, ref backend.Stac
 		if err != nil {
 			return stackSource, err
 		}
-		if p.secretsProviderUrl != "" {
+		if mayWrite && p.secretsProviderUrl != "" {
 			if err = stackSource.ChangeSecretsProvider(ctx, p.secretsProviderUrl, nil); err != nil {
 				return stackSource, err
 			}
@@ -109,6 +123,11 @@ func (p *pulumi) prepareStackForOperations(ctx context.Context, ref backend.Stac
 			if err := os.Setenv(pApi.ConfigPassphraseEnvVar, p.secretsProviderPassphrase); err != nil {
 				p.logger.Warn(ctx, "failed to set %s var", pApi.ConfigPassphraseEnvVar)
 			}
+		}
+		if !mayWrite {
+			return stackSource, p.useSecretsProviderOfState(ctx, ref, stackSource)
+		}
+		if p.secretsProviderPassphrase != "" {
 			err := stackSource.Workspace().ChangeStackSecretsProvider(ctx, ref.FullyQualifiedName().String(), "passphrase", &auto.ChangeSecretsProviderOptions{
 				NewPassphrase: lo.ToPtr(p.secretsProviderPassphrase),
 			})
