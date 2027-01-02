@@ -1020,7 +1020,7 @@ ${proto}://${domain} {
 	sc.CaddyfileEntry = sdk.String(caddyfileEntry)
 	if service != nil {
 		sc.ServicePublicIP = service.Status.ApplyT(func(status *corev1.ServiceStatus) string {
-			if status.LoadBalancer == nil || len(status.LoadBalancer.Ingress) == 0 {
+			if status == nil || status.LoadBalancer == nil || len(status.LoadBalancer.Ingress) == 0 {
 				args.Log.Warn(ctx.Context(), "failed to read load balancer IP: there is no ingress IP found")
 				return ""
 			}
