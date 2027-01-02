@@ -124,7 +124,7 @@ func (p *pulumi) SetConfigReader(f api.ProvisionerFieldConfigReaderFunc) {
 
 func (p *pulumi) ProvisionStack(ctx context.Context, cfg *api.ConfigFile, stack api.Stack, params api.ProvisionParams) error {
 	// Phase 1 of the plugin two-phase lifecycle — see Addendum C in
-	// forge/docs/design/2026-10-24/sc-plugin-architecture/04-no-destroy-invariant.md.
+	// the sc-plugin-architecture design notes, 04-no-destroy-invariant.
 	// Pre-engine: spawn plugins, register state-store sidecars BEFORE the
 	// engine starts, so login flow can route to them.
 	if err := p.loadPreEnginePlugins(ctx, stack); err != nil {
@@ -151,7 +151,7 @@ func (p *pulumi) loadPreEnginePlugins(ctx context.Context, stack api.Stack) erro
 // don't contribute to backend open), and cache misses fall back to the full
 // spawn (preserves the f306d4c2 correctness fix).
 //
-// Roadmap: forge/docs/roadmap/items/sc-plugin-stack-outputs-latency-full-schema-load.md.
+// Roadmap item: sc-plugin-stack-outputs-latency-full-schema-load.
 func (p *pulumi) loadPreEnginePluginsForBackend(ctx context.Context, stack api.Stack) error {
 	return p.loadPreEnginePluginsVariant(ctx, stack, true)
 }

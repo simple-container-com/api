@@ -24,7 +24,7 @@
 // honours the `,inline`. Both go flat, the YAML an operator writes is unchanged,
 // and the two codecs agree.
 //
-// See forge/docs/roadmap/items/plugin-bus-json-yaml-inline-tag-asymmetry.md.
+// See roadmap item plugin-bus-json-yaml-inline-tag-asymmetry.
 package inlinetag
 
 import (

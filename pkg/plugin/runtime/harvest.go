@@ -24,7 +24,7 @@ import (
 // `pulumi stack output` serves it as a bare string, and the apply/preview
 // logs print it clear. Live-caught 2026-10-31 on the first aws harvest
 // preview — see Addendum V of
-// forge/docs/design/2026-10-24/sc-plugin-architecture/04-no-destroy-invariant.md.
+// the sc-plugin-architecture design notes, 04-no-destroy-invariant.
 //
 // SC core re-exports whatever this returns onto its own pctx at
 // api/pkg/clouds/pulumi/plugin_sidecars.go (api v2026.10.60+).

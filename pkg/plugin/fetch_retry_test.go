@@ -44,8 +44,8 @@ func withReleaseBase(t *testing.T, base string) {
 }
 
 // TestRetryableStatus pins the classification table. The 500 case is the
-// regression this file exists for: forge-conductor deploy run 46750309865
-// (2026-12-01) failed outright on a single
+// regression this file exists for: a deploy on 2026-12-01 failed
+// outright on a single
 // `HTTP 500: server descriptor exists but is invalid` fetching
 // sc-plugin-yandex v2026.11.26-c19d25f, whose assets were all `state:
 // uploaded` and which returned HTTP 200 / 167,780,514 bytes on four probes

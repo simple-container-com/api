@@ -91,7 +91,7 @@ type DriverInfo struct {
 	//     in-tree driver — the extraction is already done; the row is pure
 	//     capability metadata)
 	//
-	// Live-caught 2026-10-30 on a two-peaks deploy: sc-plugin-cloudru advertises
+	// Live-caught 2026-10-30 on a cloudru deploy: sc-plugin-cloudru advertises
 	// `cloudru-evolution-vm`, api v2026.10.54 refused the registration against
 	// the then-collision-strict check, every cloudru deploy went red with
 	// "plugin %q advertises vm provider %q, which SC core provides itself".

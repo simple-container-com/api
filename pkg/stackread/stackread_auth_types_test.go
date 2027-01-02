@@ -16,7 +16,7 @@ import (
 // 2026-11-06, so a plugin core did NOT link-time-import could never
 // register its `auth:` discriminator via Schema — `DetectAuthProvider`
 // would fail with `unknown auth type` at parse. See
-// forge/docs/roadmap/items/sc-plugin-auth-type-has-no-wire-path.md.
+// roadmap item sc-plugin-auth-type-has-no-wire-path.
 //
 // Three invariants locked here:
 //

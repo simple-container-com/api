@@ -1,10 +1,10 @@
 # SC plugin bus — `pkg/plugin/proto/`
 
 Protocol-buffer definitions for the Simple Container plugin bus. This is **Phase 0
-Step 1** of the `sc-plugin-architecture` design — see
-[`forge/docs/design/2026-10-24/sc-plugin-architecture/`](https://github.com/simple-container-com/forge/tree/main/docs/design/2026-10-24/sc-plugin-architecture)
-for the full design, [`03-architecture.md §3`](https://github.com/simple-container-com/forge/blob/main/docs/design/2026-10-24/sc-plugin-architecture/03-architecture.md#3-the-two-grpc-conversations-by-name)
-for why there are two gRPC conversations and this one is only one of them.
+Step 1** of the `sc-plugin-architecture` design — see the internal plugin
+architecture design notes for the full design, and §3 "the two gRPC
+conversations, by name" for why there are two gRPC conversations and this one
+is only one of them.
 
 ## Scope of v1 (the current `v1/plugin.proto`)
 
@@ -35,7 +35,7 @@ in-tree drivers did is reachable through the RPCs below.
 | RPC | Purpose |
 |---|---|
 | `ResolveSecret` / `ResolveCredential` | Vault-pattern cleartext fetch — the plugin bus never carries secret plaintext. |
-| `PeerInvoke` | Composite plugins ask SC core to invoke an RPC on a *peer* plugin by name (see [D8](https://github.com/simple-container-com/forge/blob/main/docs/design/2026-10-24/sc-plugin-architecture/06-decisions.md#d8-composite-plugins-over-peer-plugin-invocation-not-go-module-imports)). Used today by the aws plugin to delegate `NewDnsRecord` / `ProvisionDomainForEndpoint` / `NewOverrideHeaderRule` to the operator-configured registrar (typically `cloudflare`). |
+| `PeerInvoke` | Composite plugins ask SC core to invoke an RPC on a *peer* plugin by name (see decision D8, "composite plugins over peer-plugin invocation, not Go module imports"). Used today by the aws plugin to delegate `NewDnsRecord` / `ProvisionDomainForEndpoint` / `NewOverrideHeaderRule` to the operator-configured registrar (typically `cloudflare`). |
 
 ### Outputs — the harvest contract
 
@@ -50,14 +50,13 @@ methods that wrap PeerInvoke in an `ApplyT` must `ctx.Export` the resulting
 `Output` so Pulumi does not dead-strip it. See
 [`pkg/plugin/runtime`](../runtime/) for the shared implementation; the two live
 regressions that produced it (`v2026.10.60`+ and the sc-plugin-aws
-`v2026.11.01-e377550` cascade) are documented in
-[forge/docs/design/2026-11-01/plugin-extraction-playbook/](https://github.com/simple-container-com/forge/tree/main/docs/design/2026-11-01/plugin-extraction-playbook/)
-traps 11, 13, 14, 15.
+`v2026.11.01-e377550` cascade) are documented in the plugin extraction
+playbook, traps 11, 13, 14, 15.
 
 ### Not yet in v1
 
 - `Fingerprint` — server-streaming health channel (Nomad-pattern — see
-  [03 §6.4](https://github.com/simple-container-com/forge/blob/main/docs/design/2026-10-24/sc-plugin-architecture/03-architecture.md#64-health-progress-graceful-shutdown)). Health inference today still happens inside SC core.
+  the architecture notes §6.4 "health, progress, graceful shutdown"). Health inference today still happens inside SC core.
 
 ## Versioning
 

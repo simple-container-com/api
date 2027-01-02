@@ -86,7 +86,7 @@ func ParentInfoFromProvisionRequest(req *scpluginv1.ProvisionRequest) (*pApi.Par
 // to carry PluginResourceOutput; a JSON bytes field matches the shape #569
 // introduced.
 //
-// See forge/docs/roadmap/items/sc-plugin-dependency-outputs-not-populated.md.
+// See roadmap item sc-plugin-dependency-outputs-not-populated.
 func DependencyOutputsFromProvisionRequest(req *scpluginv1.ProvisionRequest) (map[string]*api.ResourceOutput, error) {
 	raw := req.GetDependencyOutputsJson()
 	if len(raw) == 0 {
@@ -257,15 +257,15 @@ func ComponentRawFromProvisionRequest(req *scpluginv1.ProvisionRequest) (map[str
 // child environment for the parent's when ParentInfo.ParentEnv is non-empty:
 // compute processors read their parent's exports from the parent stack root,
 // and those export keys use the parent's env suffix
-// (`forge-storage--staging--bucket-name`), not the child's.
+// (`myservice--staging--bucket-name`), not the child's.
 //
 // input.ToResName (api/pkg/api/server.go) prefers StackParams.ParentEnv over
 // StackParams.Environment, so pre-swapping Environment here lets the compute
 // processor's own code stay env-agnostic.
 //
-// Live-caught 2026-11-01 on forge-storage isolated deploy run 41290064279:
-// client env `108b3f` built lookup key `forge-storage--108b3f--bucket-name`
-// which did not exist in the parent (parent exports under `--staging`).
+// Live-caught 2026-11-01 on an isolated deploy run: client env `108b3f`
+// built lookup key `myservice--108b3f--bucket-name` which did not exist
+// in the parent (parent exports under `--staging`).
 // Fixed in sc-plugin-aws v2026.11.01-92f5d1b; this is the extracted shape.
 func ResourceInputForComputeProcess(req *scpluginv1.ComputeProcessRequest, parent *pApi.ParentInfo, cfg any) api.ResourceInput {
 	env := req.GetHeader().GetEnvironment()

@@ -18,7 +18,7 @@ import (
 // the test never reaches api.github.com, and cache-gated below so it never
 // downloads: a plugin release is ~112 MiB and CI has neither the cache nor
 // reliable egress to GitHub release assets (see
-// forge/docs/roadmap/items/fleet-cannot-fetch-go-module-zips.md).
+// roadmap item fleet-cannot-fetch-go-module-zips).
 const (
 	e2eCloudflarePin = "v2026.11.04-7d66106"
 	e2eYandexPin     = "v2026.11.05-aa8cb19"

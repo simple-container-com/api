@@ -5,7 +5,7 @@
 // service, providing both the SC-core-side client wrapper and the
 // plugin-side server registration helper.
 //
-// See forge/docs/design/2026-10-24/sc-plugin-architecture/03-architecture.md §6
+// See the sc-plugin-architecture design notes, 03-architecture §6
 // for lifecycle details, §6.3 for credential passing, §6.4 for the health channel,
 // and 06-decisions.md D2 for why hashicorp/go-plugin is the transport.
 package plugin

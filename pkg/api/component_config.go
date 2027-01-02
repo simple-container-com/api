@@ -24,7 +24,7 @@ import (
 // `interface_assertion_against_plugin_owned_value_fails_in_prod`
 // + the parent `local_shape_not_production_shape`.
 //
-// Full design: forge/docs/design/2026-11-10/sc-components-platform/ §P1
+// Full design: the sc-components-platform design notes §P1
 // (Path A — Schema-advertised + .Raw-reading).
 type ComponentConfig struct {
 	raw *PluginFieldConfig
@@ -112,7 +112,7 @@ func (c *ComponentConfig) DeployTo() (string, error) {
 //
 // This replaces the string-only variant that shipped in slice 1a; caught
 // at the first fleet smoke 2026-11-12 when the smoke-sc-components stack
-// used the map shape per forge-notifier's template.
+// used the map shape per a service's own template.
 func (c *ComponentConfig) Image() (string, error) {
 	v, ok := c.raw.Raw["image"]
 	if !ok || v == nil {

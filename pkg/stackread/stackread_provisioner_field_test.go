@@ -15,8 +15,8 @@ import (
 )
 
 // TestDiscoverPluginTypes_StateStoreAndSecretsProviderParse is the
-// end-to-end regression anchor for the forge-conductor isolated verify
-// failure (run 41670670084, 2026-11-03) against api v2026.11.10:
+// end-to-end regression anchor for the isolated-verify failure caught
+// on 2026-11-03 against api v2026.11.10:
 //
 //	failed to read state storage config:
 //	unknown provisioner field config type "s3-bucket"
@@ -32,7 +32,7 @@ import (
 // This test exercises the FULL stackread entry point (schema cache ->
 // DiscoverPluginTypes -> api.RegisterPluginOwnedType -> both maps),
 // then calls api.ReadProvisionerFieldConfig for both arms — the parse
-// paths that forge-conductor hit in production. If dynamic discovery
+// paths that failure hit in production. If dynamic discovery
 // seeds only providerConfigMapping again, this test fails before
 // release instead of after.
 func TestDiscoverPluginTypes_StateStoreAndSecretsProviderParse(t *testing.T) {
@@ -68,7 +68,7 @@ func TestDiscoverPluginTypes_StateStoreAndSecretsProviderParse(t *testing.T) {
 	require.NoError(t, DiscoverPluginTypes(context.Background(), desc),
 		"DiscoverPluginTypes must succeed off the pre-seeded cache")
 
-	// StateStore arm — this is the exact path forge-conductor failed on.
+	// StateStore arm — this is the exact path that failure hit.
 	gotState, err := api.ReadProvisionerFieldConfig(stateStoreToken, &api.Config{
 		Config: map[string]any{"url": "s3://regr-bucket/state"},
 	})

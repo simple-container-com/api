@@ -1,6 +1,6 @@
 // Simple Container plugin bus — v1 (draft, Phase 0 Step 1 of sc-plugin-architecture).
 //
-// See forge/docs/design/2026-10-24/sc-plugin-architecture/03-architecture.md §3 for
+// See the sc-plugin-architecture design notes, 03-architecture §3, for
 // why there are TWO orthogonal gRPC conversations in an sc deploy:
 //
 //   (1) SC plugin bus — this file. SC core ↔ plugin, hashicorp/go-plugin transport.
@@ -14,7 +14,7 @@
 // Design pins:
 //   - URN byte-identity: the plugin receives the provider URN SC core has already
 //     computed (via provision.go:320's deterministic template). See
-//     forge/docs/design/2026-10-24/sc-plugin-architecture/04-no-destroy-invariant.md.
+//     the sc-plugin-architecture design notes, 04-no-destroy-invariant.
 //   - Secrets are placeholders on this bus; real resolution happens via the callback
 //     service below (Vault pattern — see 03 §6.3).
 //   - Reattach (go-plugin's ReattachConfig) is NOT v1. Fields reserved.
@@ -82,7 +82,7 @@ type SCCloudPluginClient interface {
 	// cloud-blind: it only transports the returned template
 	// extensions + env vars onto the shared
 	// ComputeContextCollector. See
-	// forge/docs/design/2026-11-15/plugin-preprovision-rpc/.
+	// the plugin-preprovision-rpc design notes.
 	PreProvision(ctx context.Context, in *PreProvisionRequest, opts ...grpc.CallOption) (*PreProvisionResponse, error)
 	// ConvertStackConfig — the plugin's typed Input converter, lifted
 	// out of SC-core-side cloud{SingleImage,Compose,StaticSite}ConverterMapping.
@@ -106,7 +106,7 @@ type SCCloudPluginClient interface {
 	// Schema(), and routes events into the stack's logger with a
 	// [plugin %q] prefix. Keeps intra-RPC progress visible without
 	// bloating every unary RPC with a streaming variant. See
-	// forge/docs/design/2026-10-24/sc-plugin-architecture/ Addendum F.
+	// the sc-plugin-architecture design notes, Addendum F.
 	LogStream(ctx context.Context, in *LogStreamRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[PluginLogEvent], error)
 	// PluginInvoke — capability dispatcher on the target plugin. SC
 	// core's existing broker (SCCore.PeerInvoke) forwards cross-plugin
@@ -122,7 +122,7 @@ type SCCloudPluginClient interface {
 	// Pattern generalises to notifier → aws (SES/SNS), monitor →
 	// mongodb (metrics-only user), etc.
 	//
-	// See forge/docs/roadmap/items/sc-components-plugin-peer-invoke.md
+	// See roadmap item sc-components-plugin-peer-invoke
 	// for the design (SC-core-as-broker, capability advertisement via
 	// SchemaResponse.peer_capabilities, first-consumer payload/reply
 	// shapes).
@@ -335,7 +335,7 @@ type SCCloudPluginServer interface {
 	// cloud-blind: it only transports the returned template
 	// extensions + env vars onto the shared
 	// ComputeContextCollector. See
-	// forge/docs/design/2026-11-15/plugin-preprovision-rpc/.
+	// the plugin-preprovision-rpc design notes.
 	PreProvision(context.Context, *PreProvisionRequest) (*PreProvisionResponse, error)
 	// ConvertStackConfig — the plugin's typed Input converter, lifted
 	// out of SC-core-side cloud{SingleImage,Compose,StaticSite}ConverterMapping.
@@ -359,7 +359,7 @@ type SCCloudPluginServer interface {
 	// Schema(), and routes events into the stack's logger with a
 	// [plugin %q] prefix. Keeps intra-RPC progress visible without
 	// bloating every unary RPC with a streaming variant. See
-	// forge/docs/design/2026-10-24/sc-plugin-architecture/ Addendum F.
+	// the sc-plugin-architecture design notes, Addendum F.
 	LogStream(*LogStreamRequest, grpc.ServerStreamingServer[PluginLogEvent]) error
 	// PluginInvoke — capability dispatcher on the target plugin. SC
 	// core's existing broker (SCCore.PeerInvoke) forwards cross-plugin
@@ -375,7 +375,7 @@ type SCCloudPluginServer interface {
 	// Pattern generalises to notifier → aws (SES/SNS), monitor →
 	// mongodb (metrics-only user), etc.
 	//
-	// See forge/docs/roadmap/items/sc-components-plugin-peer-invoke.md
+	// See roadmap item sc-components-plugin-peer-invoke
 	// for the design (SC-core-as-broker, capability advertisement via
 	// SchemaResponse.peer_capabilities, first-consumer payload/reply
 	// shapes).

@@ -10,7 +10,7 @@
 //   - k3s that SC stands up itself (P3),
 //   - a machine the operator brought (the `byo` driver — the zeroth cloud).
 //
-// See forge/docs/design/2026-10-13/sc-russia-market-readiness/vm-matrix.md (D9).
+// See the sc-russia-market-readiness design notes, vm-matrix (D9).
 package vm
 
 import (

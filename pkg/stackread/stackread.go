@@ -194,7 +194,7 @@ func registerSchemaTypes(pluginName string, schema *scpluginv1.SchemaResponse) {
 	// destructive replaces). SC core's S4 destructive-replace guard
 	// consults this merged set via api.IsSafeToReplace. Each plugin is
 	// the authority on its own types — see
-	// forge/docs/roadmap/items/sc-safe-to-replace-via-plugin-schema.md.
+	// roadmap item sc-safe-to-replace-via-plugin-schema.
 	for _, t := range schema.GetSafeToReplaceTypes() {
 		api.RegisterSafeToReplaceType(t)
 	}
@@ -202,7 +202,7 @@ func registerSchemaTypes(pluginName string, schema *scpluginv1.SchemaResponse) {
 	// a create at the same URN, but SC always re-derives the content
 	// from config, so no data is lost. Each plugin is the authority on
 	// its own types; see
-	// forge/docs/roadmap/items/sc-plugin-registerable-config-regenerated-types.md.
+	// roadmap item sc-plugin-registerable-config-regenerated-types.
 	for _, t := range schema.GetConfigRegeneratedTypes() {
 		api.RegisterConfigRegeneratedType(t)
 	}
@@ -214,7 +214,7 @@ func registerSchemaTypes(pluginName string, schema *scpluginv1.SchemaResponse) {
 	// Before this loop existed, `plugin_bootstrap.go`'s hardcoded table
 	// was the only path — new plugin repos needed a bootstrap edit on
 	// the api side for every auth type. See
-	// forge/docs/roadmap/items/sc-plugin-auth-type-has-no-wire-path.md.
+	// roadmap item sc-plugin-auth-type-has-no-wire-path.
 	for _, t := range schema.GetAuthTypes() {
 		api.RegisterPluginOwnedType(t, api.PluginOwnedKindAuth, pluginName)
 	}

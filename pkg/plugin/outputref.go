@@ -27,8 +27,8 @@ const getResourceTok = "pulumi:pulumi:getResource"
 // This is the only way a plugin can hand core a value it does not know yet. A
 // plugin cannot return an sdk.Output over gRPC — but its resources are in core's
 // graph (that is what MonitorProxy buys), so core can project the property itself.
-// See forge/docs/design/2026-10-24/sc-plugin-architecture/07-plugin-first-for-new-clouds.md
-// §3.5 for the full derivation, including the two alternatives that do not work.
+// See the sc-plugin-architecture design notes, 07-plugin-first-for-new-clouds
+// §3.5, for the full derivation, including the two alternatives that do not work.
 type OutputRef struct {
 	// URN the plugin has ALREADY awaited. Not optional, and not merely good
 	// manners: core can only read a resource the engine has finished the step for,

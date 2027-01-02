@@ -102,7 +102,7 @@ type DomainEndpoint struct {
 	// (one account, many zones) to serve domains across its whole zone
 	// inventory on a per-call basis.
 	//
-	// Live-caught 2026-11-17 on backup-smoke-tier4 parent provision 44143999005:
+	// Live-caught 2026-11-17 on a backup-component smoke parent provision:
 	// a Component resource declared `ingress.hostname: backup.simple-forge.com`
 	// on the parent stack, where the fleet's lone Cloudflare registrar is
 	// init-bound to `simple-container.com` (its config default; the fleet's
@@ -116,7 +116,7 @@ type DomainEndpoint struct {
 	// zone binding (set from `DnsPreference.BaseZone` at init, else from
 	// `cfg.ZoneName`). Non-empty = override THIS call's zone.
 	//
-	// Design: forge/docs/design/2026-11-17/component-parent-dns-wiring/.
+	// Design: the component-parent-dns-wiring design notes.
 	BaseZone string
 }
 

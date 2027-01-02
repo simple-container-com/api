@@ -21,7 +21,7 @@ import (
 //
 // Debug has to stay the DEFAULT, though: go-plugin relays a crashed plugin's
 // stderr at Debug, so a quieter default turns a panic into a bare
-// `exit status 2` (live-caught 2026-10-30, forge-baas). So the level follows
+// `exit status 2` (live-caught 2026-10-30). So the level follows
 // SC's own, and only a command that explicitly asked for quiet gets it.
 func TestDefaultPluginHclogFollowsSCLogLevel(t *testing.T) {
 	RegisterTestingT(t)

@@ -29,7 +29,7 @@ import (
 // pre-parse type-discovery pass (pkg/stackread, at parse time) use the
 // same resolve → verify → spawn → Schema sequence. One source of truth
 // for the ordering + the hclog.Debug level choice that lets plugin
-// panic traces propagate (live-caught 2026-10-30, forge-baas).
+// panic traces propagate (live-caught 2026-10-30).
 //
 // For the pre-parse pass that only needs type names, callers should
 // prefer CachedSchema first and only fall through to ResolveAndSchema
@@ -42,7 +42,7 @@ import (
 // traces, because go-plugin relays the child's stderr at Debug
 // (client.go:1186). A Warn-level logger discards every byte of it and turns a
 // panic into a bare `exit status 2` with no further diagnostics — live-caught
-// 2026-10-30, forge-baas. So Info and Debug both keep Debug here; the level
+// 2026-10-30. So Info and Debug both keep Debug here; the level
 // is only lowered when SC was explicitly asked to be quieter.
 //
 // Silent maps to Off rather than Error. A command that silences SC wants a

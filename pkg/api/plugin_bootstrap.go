@@ -159,8 +159,8 @@ func init() {
 	// this line populates the type-resolution maps the full parse path
 	// actually reads from.
 	//
-	// Live-caught on forge-runtime isolated verify run 41711977418
-	// (2026-11-03): walker-diag showed `${auth:aws}` entering and leaving
+	// Live-caught on an isolated verify run on 2026-11-03:
+	// walker-diag showed `${auth:aws}` entering and leaving
 	// the walker unchanged. Root cause: DetectAuthProvider looked up
 	// `aws-token` in providerConfigMapping, found nothing (bootstrap only
 	// seeded pluginByType), failed with "unknown auth type", and
@@ -185,7 +185,7 @@ func init() {
 			PluginOwnedKindStateStore:      {"s3-bucket"},
 			PluginOwnedKindSecretsProvider: {"aws-kms", "aws-secrets-manager"},
 			// Auth tokens MUST be registered too — see the comment
-			// above for the forge-runtime regression.
+			// above for that regression.
 			PluginOwnedKindAuth: {"aws-token"},
 		},
 		"yandex": {
