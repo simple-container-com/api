@@ -54,11 +54,11 @@ var (
 	// A run that can hold a bare AWS secret access key, with the escape in front
 	// of it whose letter would otherwise count as part of the run.
 	secretKeyRun = regexp.MustCompile(`(\\[nrt])?[A-Za-z0-9/+]{40,}`)
-	// A value that is nothing but a `${...}` reference. The closing brace is
-	// required: every value class hands this the reference together with the
-	// tail after it, so a value that merely begins with one is told apart from
-	// one that is only a reference.
-	singleReference = regexp.MustCompile(`^\$\{[^{}]*\}$`)
+	// A value that is nothing but a `${...}` reference. Anchored at both ends:
+	// every value class reads a reference together with whatever surrounds it,
+	// so a value that merely contains one is told apart from one that is only a
+	// reference.
+	singleReference = regexp.MustCompile(`^` + reference + `$`)
 )
 
 const (
@@ -78,13 +78,13 @@ const (
 	nameValueGap = gap + `,?` + gap + `(?:\r?\n` + gap + `[~+-]?` + gap + `)?`
 	// queryValue is a value in a query string, which ends at the `&` before the
 	// next parameter. assignedValue is the same without that terminator. Both
-	// take a `${...}` reference whole, for the reason referenceHead gives, and
-	// both exclude a leading `[`, so an already-replaced value reads as no
-	// value.
-	queryValue    = `(?:` + referenceHead + queryTail + `|[^\s"'\\&,;=)}\]$\[-]` + queryTail + `)`
-	assignedValue = `(?:` + referenceHead + assignedTail + `|[^\s"'\\,;=)}\]$\[-]` + assignedTail + `)`
-	queryTail     = `[^\s"'\\&,;)}\]]*`
-	assignedTail  = `[^\s"'\\,;)}\]]*`
+	// read their tail as a sequence of references and plain runs, for the reason
+	// valueTail gives, and both exclude a leading `[`, so an already-replaced
+	// value reads as no value.
+	queryValue    = `(?:` + reference + `|[^\s"'\\&,;=)}\]$\[-])` + queryTail
+	assignedValue = `(?:` + reference + `|[^\s"'\\,;=)}\]$\[-])` + assignedTail
+	queryTail     = `(?:` + reference + `|\$|[^\s"'\\&,;)}\]$]+)*`
+	assignedTail  = `(?:` + reference + `|\$|[^\s"'\\,;)}\]$]+)*`
 	// gap is what a renderer puts between a name and its value besides
 	// whitespace: an ANSI colour escape, or the colour tag Pulumi's own
 	// renderer emits.

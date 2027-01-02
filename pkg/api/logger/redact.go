@@ -77,20 +77,25 @@ const (
 	// Redact stays idempotent (the logger redacts every line it prints, so a
 	// caller that redacted its own input first must not get a mangled marker);
 	// and `-`, which is how PEM armour starts, left to the key rules above.
-	credentialValue = `(?:` + referenceHead + valueTail + `|[^\s"',;}\)\]\[\\-]` + valueTail + `)`
-	// referenceHead is a whole `${...}` reference, taken together with the tail
-	// after it so that the value handed to keepValue is the complete one. Read
-	// only as far as the closing brace, `${x}` and `${x}secret` look alike, and
-	// the second one ends in a credential. An inner brace is not part of a
-	// reference, so a nested one falls to the alternative above and is redacted
+	credentialValue = `(?:` + reference + `|[^\s"',;}\)\]\[\\-])` + valueTail
+	// reference is a whole `${...}` reference. The closing brace is required:
+	// read only as far as the brace, `${x}` and `${x}secret` look alike, and the
+	// second one ends in a credential. An inner brace is not part of a
+	// reference, so a nested one falls to the plain run below and is redacted
 	// rather than kept: that costs a little readability in a diff, never a
 	// secret.
-	referenceHead = `\$\{[^{}]*\}`
-	// valueTail is the rest of a value, and the tail after a reference: both end
-	// at the first character that closes a value in any rendering, so
+	reference = `\$\{[^{}]*\}`
+	// valueTail is the rest of a value, read as a sequence of references and
+	// plain runs rather than as one run, because a `}` ends a value only when it
+	// is not the brace of a reference inside it: `token=sk-${env:STAGE}secret`
+	// is one value, and stopping at the brace handed back the secret behind it.
+	// A run therefore gives up at a `$` and the reference is taken whole, with a
+	// `$` that opens nothing matched on its own so that a password containing
+	// one is still read to its end. Every other rendering of the end of a value
+	// — whitespace, a quote, `, ; ) } ] \` — still ends it, so
 	// `{token: ${x}secret, region: eu-central-1}` gives up the token and keeps
 	// the region.
-	valueTail = `[^\s"',;}\)\]\[\\]*`
+	valueTail = `(?:` + reference + `|\$|[^\s"',;}\)\]\[\\$]+)*`
 )
 
 // Redact returns s with private key material and credential values replaced.

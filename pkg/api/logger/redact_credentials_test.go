@@ -61,6 +61,15 @@ func referenceWithTail(seed string) string {
 	return "${prefix}" + fakeValue(seed)
 }
 
+// dollarPassword is a generated password with a `$` in the middle of it that
+// opens no reference. A value is read as references and plain runs, and a run
+// gives up at a `$` so the reference after one can be taken whole, so this is
+// what pins that such a password is still read to its end.
+func dollarPassword() string {
+	v := fakeValue("dlr")
+	return v[:6] + "$" + v[6:]
+}
+
 // The renderings the key-name rules do not reach. Each case is also redacted a
 // second time: the logger redacts every line it prints, and some callers redact
 // their own input first, so a replacement must survive being made twice.
@@ -234,6 +243,32 @@ func TestRedactRemovesMoreCredentialFormats(t *testing.T) {
 			`password: ` + referenceWithTail("te") + `\nnext line`,
 			`password: [redacted]\nnext line`,
 		},
+		// The same value with something in front of the reference, which is how a
+		// prefixed token renders. The reference is a segment of the value rather
+		// than its head, and reading the value as one run stopped at the closing
+		// brace and handed back the secret behind it.
+		"a reference in the middle of a field value": {
+			`password: pre` + referenceWithTail("mf"),
+			`password: [redacted]`,
+		},
+		"a reference in the middle of an assigned value": {
+			`token=sk-` + referenceWithTail("ma"),
+			`token=[redacted]`,
+		},
+		"a reference in the middle of a value in a query string": {
+			`GET /hook?api_key=sk-` + referenceWithTail("mq") + `&dry_run=true`,
+			`GET /hook?api_key=[redacted]&dry_run=true`,
+		},
+		"a reference in the middle of a value keeps the next field": {
+			`{token=sk-` + referenceWithTail("mn") + `, region=eu-central-1}`,
+			`{token=[redacted], region=eu-central-1}`,
+		},
+		// A `$` that opens no reference is an ordinary character of the value, and
+		// a password is allowed to contain one.
+		"a dollar that opens no reference does not end the value": {
+			`password: ` + dollarPassword(),
+			`password: [redacted]`,
+		},
 		// What cannot start a value. `[` keeps Redact idempotent, and `-` leaves
 		// PEM armour to the key rules, which replace the block as a whole.
 		"an already-redacted unquoted value is left alone": {
@@ -322,6 +357,9 @@ func TestRedactIsIdempotentOverEveryFormat(t *testing.T) {
 		`password: ${prefix}` + pw,
 		"DB_PASSWORD=${prefix}" + pw,
 		`{token=${prefix}` + pw + `, region=eu-central-1}`,
+		`password: pre${prefix}` + pw,
+		"token=sk-${prefix}" + pw,
+		`password: ` + dollarPassword(),
 		`password: ${secret:db-password}`,
 		"resp: " + keyID + "," + secret + ",eu-central-1",
 		`password: "${secret:db-password}"`,
