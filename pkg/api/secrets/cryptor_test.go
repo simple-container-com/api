@@ -98,7 +98,7 @@ func TestNewCryptor(t *testing.T) {
 			},
 			prepareMocks: acceptAllChanges,
 			actions: func(t *testing.T, c Cryptor, m *mocks, wd string) {
-				m.consoleReaderMock.On("ReadLine").Return("invalid-passphrase", nil)
+				m.consoleReaderMock.On("ReadPassword").Return("invalid-passphrase", nil)
 				Expect(c.AddFile("stacks/common/secrets.yaml", false)).To(BeNil())
 				Expect(c.EncryptChanged(true, false)).To(BeNil())
 				err := c.DecryptAll(false)
@@ -115,7 +115,7 @@ func TestNewCryptor(t *testing.T) {
 			},
 			prepareMocks: acceptAllChanges,
 			actions: func(t *testing.T, c Cryptor, m *mocks, wd string) {
-				m.consoleReaderMock.On("ReadLine").Return("test", nil)
+				m.consoleReaderMock.On("ReadPassword").Return("test", nil)
 				Expect(c.AddFile("stacks/common/secrets.yaml", false)).To(BeNil())
 				Expect(c.EncryptChanged(true, false)).To(BeNil())
 				err := c.DecryptAll(false)

@@ -336,6 +336,24 @@ func (_m *GitRepoMock) Open(wd string, opts ...git.Option) error {
 	return r0
 }
 
+// WriteFileAtomic provides a mock function with given fields: filePath, data
+func (_m *GitRepoMock) WriteFileAtomic(filePath string, data []byte) error {
+	ret := _m.Called(filePath, data)
+
+	if len(ret) == 0 {
+		panic("no return value specified for WriteFileAtomic")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(string, []byte) error); ok {
+		r0 = rf(filePath, data)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
 // OpenFile provides a mock function with given fields: filePath, flag, perm
 func (_m *GitRepoMock) OpenFile(filePath string, flag int, perm fs.FileMode) (billy.File, error) {
 	ret := _m.Called(filePath, flag, perm)
