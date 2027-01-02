@@ -473,9 +473,9 @@ func (c *cryptor) decryptSecretData(encryptedData []string) ([]byte, error) {
 	var err error
 
 	if _, err := ssh.ParseRawPrivateKey([]byte(c.currentPrivateKey)); errors.As(err, new(*ssh.PassphraseMissingError)) && c.privateKeyPassphrase == "" {
-		c.consoleWriter.Println("Enter password: ")
-		if passphrase, err := c.consoleReader.ReadLine(); err != nil {
-			return nil, errors.Wrapf(err, "failed to read password for passpharse-protected key")
+		c.consoleWriter.Print("Enter passphrase for the private key (input is hidden): ")
+		if passphrase, err := c.consoleReader.ReadPassword(); err != nil {
+			return nil, errors.Wrapf(err, "failed to read passphrase for the passphrase-protected key")
 		} else {
 			c.privateKeyPassphrase = passphrase
 		}
