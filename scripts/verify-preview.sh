@@ -104,6 +104,25 @@ if [ "$GH_MAJOR" -lt 2 ] || { [ "$GH_MAJOR" -eq 2 ] && [ "$GH_MINOR" -lt 49 ]; }
   exit 2
 fi
 
+# Older releases can report success without checking the signer identity
+# (GHSA-fx35-mq7g-6g98, verify-blob) or the attestation type that was signed
+# (GHSA-m887-h3mp-ww97, verify-attestation). Fixed in 2.6.6 and 3.1.6.
+COSIGN_VERSION=$(cosign version 2>/dev/null | awk '$1 == "GitVersion:" {print $2; exit}')
+COSIGN_OK=0
+if [[ "$COSIGN_VERSION" =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+)([-+].*)?$ ]]; then
+  COSIGN_MAJOR="${BASH_REMATCH[1]}" COSIGN_MINOR="${BASH_REMATCH[2]}" COSIGN_PATCH="${BASH_REMATCH[3]}"
+  case "$COSIGN_MAJOR" in
+    0|1) ;;
+    2) (( COSIGN_MINOR > 6 || (COSIGN_MINOR == 6 && COSIGN_PATCH >= 6) )) && COSIGN_OK=1 ;;
+    3) (( COSIGN_MINOR > 1 || (COSIGN_MINOR == 1 && COSIGN_PATCH >= 6) )) && COSIGN_OK=1 ;;
+    *) COSIGN_OK=1 ;;
+  esac
+fi
+if [ "$COSIGN_OK" -ne 1 ]; then
+  echo "cosign >= 2.6.6 (2.x) or >= 3.1.6 (3.x) required; have ${COSIGN_VERSION:-unknown version}" >&2
+  exit 2
+fi
+
 # ------------------------------------------------------------------
 # Resolve RUN_ID + VERSION
 # ------------------------------------------------------------------
