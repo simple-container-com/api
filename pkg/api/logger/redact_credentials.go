@@ -29,10 +29,15 @@ var (
 	// An Authorization header. Its name carries no credential word, so the
 	// scheme that follows is what identifies the value.
 	authorizationHeader = regexp.MustCompile(`(?i)((?:proxy-)?authorization(?:\\*")?` + gap + `[:=]` + gap + `(?:\\*")?(?:bearer|basic|token)[ \t]+)` + credentialValue)
-	// `NAME=value`, with no token boundary in front of it, so a credential in a
-	// query string or on a command line is caught too. The value ends at the
-	// first character that separates one from the next.
-	assignedCredential = regexp.MustCompile(`(?i)(` + credentialWord + `=)[^\s"'\\&,;=)}\]$\[-][^\s"'\\&,;)}\]]*`)
+	// `NAME=value` in a query string, where `&` begins the next parameter. The
+	// separator in front of the name is what says the value is in a query
+	// string; this runs first, so the rule below never sees one.
+	queryCredential = regexp.MustCompile(`(?i)([?&]` + credentialWord + `=)` + queryValue)
+	// `NAME=value` anywhere else, with no token boundary in front of it, so a
+	// credential on a command line or in an environment is caught too. Here `&`
+	// is an ordinary character: a generated password may contain one, and
+	// stopping at it left the rest of the password in the log.
+	assignedCredential = regexp.MustCompile(`(?i)(` + credentialWord + `=)` + assignedValue)
 	// A Telegram bot token, in the URL it is used in and on its own. The bot id
 	// before the colon is kept: it names the bot, not the secret. The host is
 	// deliberately not part of the pattern — it is public — and the `bot` prefix
@@ -46,6 +51,10 @@ var (
 	// A run that can hold a bare AWS secret access key, with the escape in front
 	// of it whose letter would otherwise count as part of the run.
 	secretKeyRun = regexp.MustCompile(`(\\[nrt])?[A-Za-z0-9/+]{40,}`)
+	// A value that is nothing but a `${...}` reference. The closing brace is
+	// optional because the unquoted value class ends at it, so this is handed
+	// the opening brace without its closing one.
+	singleReference = regexp.MustCompile(`^\$\{[^{}]*\}?$`)
 )
 
 const (
@@ -56,7 +65,18 @@ const (
 	// `{"name":"DB_PASSWORD","value":"..."}`. The credential is named by the
 	// neighbouring field, so a rule that reads the key sees nothing.
 	credentialNamed = `(?i:name)(?:\\*["'])?` + gap + `[:=]` + gap + `(?:\\*["'])?[\w.-]*` + credentialWord +
-		`[\w.-]*(?:\\*["'])?` + gap + `,` + gap + `(?:\\*["'])?(?i:value)(?:\\*["'])?` + gap + `[:=]` + gap
+		`[\w.-]*(?:\\*["'])?` + nameValueGap + `(?:\\*["'])?(?i:value)(?:\\*["'])?` + gap + `[:=]` + gap
+	// nameValueGap separates the `name` field from the `value` field that names
+	// it. Pretty-printed JSON puts the two on separate lines, and a diff of a
+	// container's environment drops the comma as well, so both are optional, as
+	// is the marker a diff puts at the head of the second line. At most one line
+	// break, so the two fields have to be neighbours.
+	nameValueGap = gap + `,?` + gap + `(?:\r?\n` + gap + `[~+-]?` + gap + `)?`
+	// queryValue is a value in a query string, which ends at the `&` before the
+	// next parameter. assignedValue is the same without that terminator. Both
+	// exclude a leading `[`, so an already-replaced value reads as no value.
+	queryValue    = `[^\s"'\\&,;=)}\]$\[-][^\s"'\\&,;)}\]]*`
+	assignedValue = `[^\s"'\\,;=)}\]$\[-][^\s"'\\,;)}\]]*`
 	// gap is what a renderer puts between a name and its value besides
 	// whitespace: an ANSI colour escape, or the colour tag Pulumi's own
 	// renderer emits.
@@ -71,6 +91,7 @@ const (
 func redactCredentials(s string) string {
 	s = redactQuoted(s)
 	s = redactFieldValue(authorizationHeader, s)
+	s = redactFieldValue(queryCredential, s)
 	s = redactFieldValue(assignedCredential, s)
 	s = telegramBotURL.ReplaceAllString(s, "${1}"+redacted)
 	s = telegramBotToken.ReplaceAllString(s, "${1}"+redacted)
@@ -161,12 +182,12 @@ func redactFieldValue(re *regexp.Regexp, s string) string {
 
 // keepValue reports whether a value is a reference or a placeholder rather than
 // a secret: `${secret:name}`, `[secret]`, `[unknown]`. They are what makes a
-// diff of a credential readable, and none of them is the credential. A
-// reference is recognised by how it starts, because a value class that ends at
-// `}` hands this its opening brace and not its closing one.
+// diff of a credential readable, and none of them is the credential. The whole
+// value has to be the reference: `${x}realsecret` begins with one and ends with
+// a secret, and keeping it whole printed the secret.
 func keepValue(v string) bool {
 	return v == "" || v == "[secret]" || v == "[unknown]" || v == redacted ||
-		strings.HasPrefix(v, "${")
+		singleReference.MatchString(v)
 }
 
 // looksLikeAWSSecretKey tells 40 random base64 characters from the other runs of

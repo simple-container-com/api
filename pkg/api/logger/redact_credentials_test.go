@@ -46,6 +46,13 @@ func connectionURL(scheme, user, password, host string) string {
 	return scheme + "://" + user + ":" + password + "@" + host
 }
 
+// ampersandPassword is a generated password with an `&` in the middle of it,
+// which is the character the query-string rule treats as a terminator.
+func ampersandPassword() string {
+	v := fakeValue("amp")
+	return v[:6] + "&" + v[6:]
+}
+
 // The renderings the key-name rules do not reach. Each case is also redacted a
 // second time: the logger redacts every line it prints, and some callers redact
 // their own input first, so a replacement must survive being made twice.
@@ -118,6 +125,37 @@ func TestRedactRemovesMoreCredentialFormats(t *testing.T) {
 		"a credential in a query string": {
 			"GET /hook?chat_id=1&api_key=" + fakeValue("qry") + "&dry_run=true",
 			"GET /hook?chat_id=1&api_key=[redacted]&dry_run=true",
+		},
+		// Outside a query string `&` belongs to the value. Stopping at it left
+		// the rest of the password in the log.
+		"a password containing an ampersand": {
+			"env: DB_PASSWORD=" + ampersandPassword() + " AWS_REGION=eu-central-1",
+			"env: DB_PASSWORD=[redacted] AWS_REGION=eu-central-1",
+		},
+		"a password containing an ampersand, quoted": {
+			`{"password":"` + ampersandPassword() + `","user":"deployer"}`,
+			`{"password":"[redacted]","user":"deployer"}`,
+		},
+		// A value that begins with a reference and ends with a secret is not a
+		// reference.
+		"a reference with a secret after it": {
+			`password: "${prefix}` + fakeValue("ref") + `"`,
+			`password: "[redacted]"`,
+		},
+		// Pretty-printed JSON puts the value on the line after the name.
+		"a name/value list over two lines": {
+			"{\n  \"name\": \"DB_PASSWORD\",\n  \"value\": \"" + fakeValue("pwd") + "\"\n}",
+			"{\n  \"name\": \"DB_PASSWORD\",\n  \"value\": \"[redacted]\"\n}",
+		},
+		// A diff of a container's environment drops the comma as well.
+		"a name/value diff over two lines": {
+			"      ~ name : \"DB_PASSWORD\"\n        value: \"" + fakeValue("pwd") + "\"\n",
+			"      ~ name : \"DB_PASSWORD\"\n        value: \"[redacted]\"\n",
+		},
+		// And marks the second line too.
+		"a name/value diff marking both lines": {
+			"      ~ name : \"DB_PASSWORD\"\n      ~ value: \"" + fakeValue("pwd") + "\"\n",
+			"      ~ name : \"DB_PASSWORD\"\n      ~ value: \"[redacted]\"\n",
 		},
 		"a value holding an escaped quote": {
 			`{"password":"a\"b","user":"deployer"}`,
@@ -207,6 +245,9 @@ func TestRedactIsIdempotentOverEveryFormat(t *testing.T) {
 		"https://api.telegram.org/bot1234567890:" + fakeSecret(35) + "/sendMessage",
 		connectionURL("mongodb+srv", "app", pw, "db.example.com/app"),
 		"AWS_SECRET_ACCESS_KEY=" + secret + " AWS_REGION=eu-central-1",
+		"DB_PASSWORD=" + ampersandPassword() + " AWS_REGION=eu-central-1",
+		"{\n  \"name\": \"DB_PASSWORD\",\n  \"value\": \"" + pw + "\"\n}",
+		`password: "${prefix}` + pw + `"`,
 		"resp: " + keyID + "," + secret + ",eu-central-1",
 		`password: "${secret:db-password}"`,
 		"Resources: 3 to update, 12 unchanged",
