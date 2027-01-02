@@ -85,15 +85,69 @@ func (c *cryptor) AddFile(filePath string, forceChanged bool) error {
 	return nil
 }
 
+func removalKeyID(pubKey string) string {
+	key := TrimPubKey(pubKey)
+	fp, err := FingerprintPublicKey(key)
+	if err != nil {
+		// An unparseable registry entry can still be removed by its stored name.
+		return "unparsed:" + key
+	}
+	return fp.Fingerprint
+}
+
+// ValidatePublicKeyRemoval lets callers check a request before revealing files.
+// RemovePublicKey repeats the check under the write lock.
+func ValidatePublicKeyRemoval(currentKey, pubKey string) error {
+	if TrimPubKey(currentKey) == "" {
+		return errors.New("cannot remove a public key because the current public key is not configured")
+	}
+	if removalKeyID(currentKey) == removalKeyID(pubKey) {
+		return errors.New("cannot remove the key this command is running with. Re-encryption would add it back. " +
+			"Run the command with a different key that stays allowed")
+	}
+	return nil
+}
+
+// ValidateRemovalTargets checks that each argument identifies a distinct registry recipient.
+func ValidateRemovalTargets(knownKeys, args []string) error {
+	selected := make(map[string]bool, len(knownKeys))
+	for _, key := range knownKeys {
+		selected[removalKeyID(key)] = false
+	}
+	for _, arg := range args {
+		id := removalKeyID(arg)
+		seen, found := selected[id]
+		if !found {
+			return errors.Errorf("public key %q not found in secrets", arg)
+		}
+		if seen {
+			return errors.Errorf("duplicate public key %q", arg)
+		}
+		selected[id] = true
+	}
+	return nil
+}
+
 func (c *cryptor) RemovePublicKey(pubKey string, forceChanged bool, opts ...DiffOption) error {
 	defer c.withWriteLock()()
 
+	if err := ValidatePublicKeyRemoval(c.currentPublicKey, pubKey); err != nil {
+		return err
+	}
+
 	normalizedKey := TrimPubKey(pubKey)
-	if _, exists := c.secrets.Secrets[normalizedKey]; !exists {
+	target := removalKeyID(normalizedKey)
+	removed := false
+	for key := range c.secrets.Secrets {
+		if removalKeyID(key) == target {
+			delete(c.secrets.Secrets, key)
+			removed = true
+		}
+	}
+	if !removed {
 		return errors.Errorf("public key %q not found in secrets", normalizedKey)
 	}
 
-	delete(c.secrets.Secrets, normalizedKey)
 	err := c.encryptChanged(true, forceChanged, resolveDiffDisplay(opts...))
 	if err != nil {
 		return err

@@ -84,6 +84,8 @@ func TestPublicKeyCommandsRequireAtLeastOneKey(t *testing.T) {
 type recordingCryptor struct {
 	secrets.Cryptor
 
+	currentKey        string
+	knownKeys         []string
 	decryptAllForce   []bool
 	decryptAllDisplay []secrets.DiffDisplay
 	added             []string
@@ -93,6 +95,10 @@ type recordingCryptor struct {
 	removedForce      []bool
 	removedDisplay    []secrets.DiffDisplay
 }
+
+func (c *recordingCryptor) PublicKey() string { return c.currentKey }
+
+func (c *recordingCryptor) GetKnownPublicKeys() []string { return c.knownKeys }
 
 // appliedDisplay resolves the options the command passed, the same way the
 // cryptor does: DiffOption is an exported func type, so a test can fold it.
@@ -132,6 +138,50 @@ type fakeProvisioner struct {
 
 func (p *fakeProvisioner) Cryptor() secrets.Cryptor { return p.cryptor }
 
+func TestDisallowRefusesCurrentKeyBeforeReveal(t *testing.T) {
+	RegisterTestingT(t)
+	clearAgentEnv(t)
+	current := testEd25519PubKey(t)
+	cryptor := &recordingCryptor{currentKey: current + " current"}
+	sCmd := &secretsCmd{Root: &root_cmd.RootCmd{Provisioner: &fakeProvisioner{cryptor: cryptor}}}
+	cmd := NewDisallowCmd(sCmd)
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	cmd.SetArgs([]string{"--force", testEd25519PubKey(t), current + " alias"})
+
+	Expect(cmd.Execute()).To(MatchError(ContainSubstring("different key that stays allowed")))
+	Expect(cryptor.decryptAllForce).To(BeEmpty())
+	Expect(cryptor.removed).To(BeEmpty())
+}
+
+func TestDisallowRefusesInvalidRecipientsBeforeReveal(t *testing.T) {
+	RegisterTestingT(t)
+	current := testEd25519PubKey(t)
+	other := testEd25519PubKey(t)
+	for _, tc := range []struct {
+		name string
+		arg  string
+		want string
+	}{
+		{"missing key", testEd25519PubKey(t) + " missing", "not found in secrets"},
+		{"duplicate argument", other, "duplicate"},
+		{"duplicate with another comment", other + " alias", "duplicate"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			RegisterTestingT(t)
+			clearAgentEnv(t)
+			cryptor := &recordingCryptor{currentKey: current, knownKeys: []string{current, other + " teammate"}}
+			sCmd := &secretsCmd{Root: &root_cmd.RootCmd{Provisioner: &fakeProvisioner{cryptor: cryptor}}}
+			cmd := NewDisallowCmd(sCmd)
+			cmd.SilenceUsage, cmd.SilenceErrors = true, true
+			cmd.SetArgs([]string{"--force", other, tc.arg})
+
+			Expect(cmd.Execute()).To(MatchError(And(ContainSubstring(tc.want), ContainSubstring(tc.arg))))
+			Expect(cryptor.decryptAllForce).To(BeEmpty())
+			Expect(cryptor.removed).To(BeEmpty())
+		})
+	}
+}
+
 // TestPublicKeyCommandsActOnEveryKey pins the multi-key form the secrets guide
 // documents (`sc secrets allow "key1" "key2"`). Both commands used to read
 // args[0] only, so every key after the first was silently dropped — the command
@@ -140,12 +190,13 @@ func (p *fakeProvisioner) Cryptor() secrets.Cryptor { return p.cryptor }
 // reveal and the re-encryption each run ensureDiffAcceptable independently, so
 // a force that covers only one of them still prints plaintext and still blocks.
 func TestPublicKeyCommandsActOnEveryKey(t *testing.T) {
-	const key1 = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC one@example.com"
-	const key2 = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC two@example.com"
+	RegisterTestingT(t)
+	key1 := testEd25519PubKey(t) + " one@example.com"
+	key2 := testEd25519PubKey(t) + " two@example.com"
 
 	run := func(t *testing.T, args ...string) *recordingCryptor {
 		t.Helper()
-		cryptor := &recordingCryptor{}
+		cryptor := &recordingCryptor{currentKey: testEd25519PubKey(t), knownKeys: []string{key1, key2}}
 		sCmd := &secretsCmd{Root: &root_cmd.RootCmd{Provisioner: &fakeProvisioner{cryptor: cryptor}}}
 		secretsCommand := &cobra.Command{Use: "secrets", SilenceUsage: true, SilenceErrors: true}
 		secretsCommand.AddCommand(NewAllowCmd(sCmd), NewDisallowCmd(sCmd))
