@@ -104,15 +104,6 @@ jobs:
           # version safe.
           sc-version: ${{ vars.FORGE_CI_SC_VERSION }}
           accept-preinstalled-welder: ${{ vars.FORGE_CI_WELDER_VERSION }}
-      - name: prepare secrets for build
-        run: |
-          cat << EOF > ./.sc/cfg.default.yaml
-          ${{ secrets.SC_CONFIG }}
-          EOF
-          cat << EOF > ./.sc/cfg.test.yaml
-          ${{ secrets.SC_CONFIG }}
-          EOF
-          sc secrets reveal
       - name: prepare sc tool (rebuild)
         shell: bash
         env:
