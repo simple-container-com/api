@@ -1433,8 +1433,10 @@ jobs:
             exit 1
           fi
           git tag "${VERSION}"
-          git push origin "release/${VERSION}"
-          git push origin "${VERSION}"
+          # One push, not two: if the branch landed and the tag push then
+          # failed, a re-run would find the branch already at this commit and
+          # hit a non-fast-forward. --atomic makes both refs land or neither.
+          git push --atomic origin "release/${VERSION}" "${VERSION}"
 
   docker-finalize:
     name: Docker finalize (deploy)

@@ -356,11 +356,28 @@ The release pipeline rewrites these four `action.yml` files to
 and signed by that release — commits the result on
 `release/<version>`, and puts the release tag on that commit. So a
 consumer who pins the action repository to a release tag gets an
-immutable image with it, and needs nothing further:
+immutable image with it:
 
 ```yaml
 - uses: simple-container-com/api/.github/actions/deploy-client-stack@2027.1.2
 ```
+
+The digest closes the image half, and only that half. A git tag is
+itself mutable: anyone with push access can move `2027.1.2` onto a
+different commit, and the action definition fetched at that tag — digest
+line and all — moves with it. Two things address the remaining half. A
+tag ruleset on the release tags that forbids updates and deletions is
+the general fix, and it is an administrator setting rather than
+something this pipeline can assert. For a consumer who wants the
+strongest reference available today, pin the release commit itself:
+
+```yaml
+- uses: simple-container-com/api/.github/actions/deploy-client-stack@<release-commit-sha>
+```
+
+That SHA names the commit the release pipeline wrote on
+`release/<version>`, which is deliberately not an ancestor of `main`;
+the build provenance records the `main` commit it was built from.
 
 **Consumers on `@main`, or on a branch, still float.** `main`'s tree
 keeps the mutable tag, and note that `:latest` does not mean "built
