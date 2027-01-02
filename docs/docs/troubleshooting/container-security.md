@@ -12,10 +12,9 @@ Common issues and solutions for Simple Container security features.
 ```bash
 # macOS
 brew install grype
-
-# Linux
-curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh | sh -s -- -b /usr/local/bin
 ```
+
+On Linux, install it from the [grype releases](https://github.com/anchore/grype/releases) and check the file against the checksums on the same page.
 
 ### Error: "Failed to pull image for scanning"
 
@@ -176,10 +175,9 @@ Pulumi summary before assuming the rollout did not happen.
 ```bash
 # macOS
 brew install syft
-
-# Linux
-curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
 ```
+
+On Linux, install it from the [syft releases](https://github.com/anchore/syft/releases) and check the file against the checksums on the same page.
 
 ### Error: "SBOM generation timeout"
 

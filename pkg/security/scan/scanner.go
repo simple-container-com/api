@@ -39,6 +39,8 @@ func NewScanner(tool ScanTool) (Scanner, error) {
 // NewScannerWithVersion creates a scanner pinned to a specific version.
 // Priority: explicit version arg > SC_GRYPE_VERSION / SC_TRIVY_VERSION env var > built-in default.
 // The resolved version is used for both install target and minimum required check.
+// Only the built-in default can be downloaded (see tools.InstallPinned), so an
+// overridden version has to be installed beforehand.
 func NewScannerWithVersion(tool ScanTool, version string) (Scanner, error) {
 	switch tool {
 	case ScanToolGrype:

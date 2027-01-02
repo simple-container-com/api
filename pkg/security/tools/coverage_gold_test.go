@@ -404,34 +404,6 @@ func TestCheckInstalledWithVersionCommandNotOnPath(t *testing.T) {
 	Expect(err.Error()).To(ContainSubstring("not found in PATH"))
 }
 
-func TestInstallScriptUnknownTool(t *testing.T) {
-	RegisterTestingT(t)
-
-	// A valid version string passes the regex gate, so we reach the switch and
-	// fall through to the default branch for an unrecognized tool name.
-	script, err := installScript("unknown-tool", "1.2.3", "/usr/local/bin")
-	Expect(err).To(HaveOccurred())
-	Expect(err.Error()).To(ContainSubstring("unknown tool"))
-	Expect(script).To(BeEmpty())
-}
-
-func TestInstallScriptKnownToolsEmbedVersionAndDir(t *testing.T) {
-	RegisterTestingT(t)
-
-	// trivy is the one tool whose script has no OS/arch detection (Linux-only
-	// asset name) — assert the version and install dir are both interpolated.
-	script, err := installScript("trivy", "0.68.2", "/opt/bin")
-	Expect(err).ToNot(HaveOccurred())
-	Expect(script).To(ContainSubstring("trivy_0.68.2_Linux-64bit.tar.gz"))
-	Expect(script).To(ContainSubstring("/opt/bin/trivy"))
-
-	// cosign downloads a bare binary (no tarball extraction step).
-	cosignScript, err := installScript("cosign", DefaultCosignVersion, "/opt/bin")
-	Expect(err).ToNot(HaveOccurred())
-	Expect(cosignScript).To(ContainSubstring("cosign-linux-amd64"))
-	Expect(cosignScript).To(ContainSubstring("/opt/bin/cosign"))
-}
-
 // ---------------------------------------------------------------------------
 // version.go — GetInstalledVersion / CheckAllToolVersions (exec, exercised via
 // a fake tool that points at a real POSIX binary with predictable output).

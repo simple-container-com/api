@@ -117,7 +117,7 @@ sc stack sign -s mystack -e production
 ```
 
 **Dependencies:**
-- Cosign v3.1.3+ installed on system
+- Cosign v3.1.7+ installed on system
 - GitHub Actions: `id-token: write` permission for OIDC
 - Container registry must support OCI artifacts (ECR, GCR, Harbor, DockerHub)
 
@@ -200,7 +200,7 @@ sc provenance verify --image docker.example.com/myapp:v1.0.0
 ```
 
 **Dependencies:**
-- Cosign v3.1.3+ for signing
+- Cosign v3.1.7+ for signing
 - CI/CD environment variables (GitHub Actions, GitLab CI, etc.)
 
 ---
