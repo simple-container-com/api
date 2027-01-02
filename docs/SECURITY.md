@@ -341,31 +341,47 @@ cosign verify-blob --bundle "$T.cosign-bundle" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com "$T"
 ```
 
-### Composite-action consumers — SHA-pin the underlying image
+### Composite-action consumers — pin to a release, or SHA-pin the image
 
 `simple-container-com/api/.github/actions/{deploy-client-stack,
 provision-parent-stack,destroy,cancel-stack}` are docker-action
-wrappers that pull `simplecontainer/github-actions:staging` by **tag**
-at consume-time. Tags are mutable; the underlying image is signed but
-the GitHub Actions runtime does not verify the signature before
-launching the container.
+wrappers. On `main` they pull `simplecontainer/github-actions:latest`
+by **tag** at consume-time (the tag was `:staging` until #284). Tags
+are mutable; the underlying image is signed but the GitHub Actions
+runtime does not verify the signature before launching the container.
 
-Consumers running these actions in **production** pipelines should
-pin the action repository **and** the docker image to a digest. The
-recommended pattern (see `simple-container-com/actions` for the
-maintained variant of these wrappers):
+**Release tags and `release/<version>` branches carry the digest.**
+The release pipeline rewrites these four `action.yml` files to
+`simplecontainer/github-actions@sha256:<digest>` — the digest built
+and signed by that release — commits the result on
+`release/<version>`, and puts the release tag on that commit. So a
+consumer who pins the action repository to a release tag gets an
+immutable image with it, and needs nothing further:
+
+```yaml
+- uses: simple-container-com/api/.github/actions/deploy-client-stack@2027.1.2
+```
+
+**Consumers on `@main`, or on a branch, still float.** `main`'s tree
+keeps the mutable tag, and note that `:latest` does not mean "built
+from `main`": the promotion moves it to the newest *release* image,
+so a `@main` consumer runs `main`'s action definition against the
+previous release's image. Production pipelines should either move to
+a release tag as above, or pin both ends by hand (see
+`simple-container-com/actions` for the maintained variant of these
+wrappers):
 
 1. Pin the action ref by SHA, not `@main`.
 2. Vendor the action.yml locally and replace
-   `image: 'docker://simplecontainer/github-actions:staging'` with
+   `image: 'docker://simplecontainer/github-actions:latest'` with
    `image: 'docker://simplecontainer/github-actions@sha256:<digest>'`
    for the digest you have verified out-of-band with `cosign verify`.
 3. Re-bump the digest on a documented cadence (we publish the
    current production digest in every release-notes entry).
 
 A native `cosign verify` step inside the wrapper action is on the
-roadmap; until then, **digest-pinning is the only consumer-side
-mitigation for the mutable-tag pull path**.
+roadmap; until then, **a release tag or a pinned digest is the only
+consumer-side mitigation for the mutable-tag pull path**.
 
 ### Residual risk: CDN rollback
 
