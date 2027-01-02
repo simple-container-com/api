@@ -72,12 +72,20 @@ func (b *preEnginePluginBundle) makeStateStoreSidecar(cli *scPlugin.Client, plug
 
 // --- secrets-provider sidecar ---
 
+// secretsProviderRequest carries the provisioner's secrets-provider config to
+// the plugin. Without it a plugin that needs a key name has nothing to build
+// the provider URL from.
+func secretsProviderRequest(typeToken string, cfg any) *scpluginv1.InitSecretsProviderRequest {
+	return &scpluginv1.InitSecretsProviderRequest{
+		Header:              &scpluginv1.RequestHeader{},
+		SecretsProviderType: typeToken,
+		Config:              serializeConfigToInputs(cfg),
+	}
+}
+
 func (b *preEnginePluginBundle) makeSecretsProviderSidecar(cli *scPlugin.Client, pluginName, typeToken string) pApi.InitSecretsProviderFunc {
-	return func(ctx context.Context, log logger.Logger) (string, string, map[string]string, error) {
-		resp, err := cli.InitSecretsProvider(ctx, &scpluginv1.InitSecretsProviderRequest{
-			Header:              &scpluginv1.RequestHeader{},
-			SecretsProviderType: typeToken,
-		})
+	return func(ctx context.Context, cfg any, log logger.Logger) (string, string, map[string]string, error) {
+		resp, err := cli.InitSecretsProvider(ctx, secretsProviderRequest(typeToken, cfg))
 		if err != nil {
 			return "", "", nil, errors.Wrapf(err, "plugin %q InitSecretsProvider(%q)", pluginName, typeToken)
 		}
