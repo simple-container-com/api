@@ -6,31 +6,22 @@ This guide covers the container security features in Simple Container, including
 
 ### Prerequisites
 
-Install the required security tools:
+`sc` uses `cosign` (signing), `syft` (SBOM), `grype` and `trivy` (vulnerability scanning). On Linux and macOS it downloads a missing tool on first use and checks the download against a SHA256 checksum built into `sc`.
+
+`sc` only downloads the versions it has checksums for. If you set another scanner version (`version` of a scan tool, `SC_GRYPE_VERSION` or `SC_TRIVY_VERSION`), install that version yourself before running `sc`.
+
+To install the tools yourself on macOS:
 
 ```bash
-# Install cosign (for signing)
-brew install cosign  # macOS
-# or
-wget https://github.com/sigstore/cosign/releases/latest/download/cosign-linux-amd64 -O /usr/local/bin/cosign
-chmod +x /usr/local/bin/cosign
-
-# Install syft (for SBOM)
-brew install syft  # macOS
-# or
-curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
-
-# Install grype (for vulnerability scanning)
-brew install grype  # macOS
-# or
-curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh | sh -s -- -b /usr/local/bin
-
-# Install trivy (optional, additional scanner)
-brew install trivy  # macOS
-# or
-wget https://github.com/aquasecurity/trivy/releases/latest/download/trivy_Linux-64bit.tar.gz
-tar zxvf trivy_Linux-64bit.tar.gz && mv trivy /usr/local/bin/
+brew install cosign syft grype trivy
 ```
+
+On Linux, download the release file and its checksums from the release page, and run `sha256sum -c --ignore-missing <checksums file>` before installing it:
+
+- [cosign releases](https://github.com/sigstore/cosign/releases)
+- [syft releases](https://github.com/anchore/syft/releases)
+- [grype releases](https://github.com/anchore/grype/releases)
+- [trivy releases](https://github.com/aquasecurity/trivy/releases)
 
 ### Basic Configuration
 

@@ -232,6 +232,10 @@ extraction on verification failure). When `cosign` is absent it emits
 a loud warning and proceeds with extraction; users that want
 end-to-end supply-chain integrity should install cosign before
 bootstrapping (https://docs.sigstore.dev/system_config/installation/).
+`sc.sh` stops if the installed `cosign` is older than 2.6.5 (2.x) or
+3.1.3 (3.x), because those releases may skip the signer identity check
+(GHSA-fx35-mq7g-6g98). Use 2.6.6, 3.1.6 or newer for the image
+attestation commands as well.
 The commands above remain the manual / out-of-band verification path.
 
 ### Verifying sc.sh itself

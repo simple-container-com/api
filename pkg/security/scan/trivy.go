@@ -151,34 +151,14 @@ func (t *TrivyScanner) CheckInstalled(ctx context.Context) error {
 	return nil
 }
 
-// Install installs trivy if not already present using the official install script
+// Install installs trivy if not already present. The download is checked against
+// a pinned checksum, so only the version in tools.DefaultTrivyVersion can be
+// installed this way.
 func (t *TrivyScanner) Install(ctx context.Context) error {
 	if err := t.CheckInstalled(ctx); err == nil {
 		return nil // already installed
 	}
-	fmt.Printf("Installing trivy %s...\n", t.installVersion)
-	installDir := "/usr/local/bin"
-	if _, err := exec.LookPath("sudo"); err != nil {
-		home, _ := os.UserHomeDir()
-		installDir = filepath.Join(home, ".local", "bin")
-		if err := os.MkdirAll(installDir, 0o755); err != nil {
-			return fmt.Errorf("failed to create install directory %s: %w", installDir, err)
-		}
-	}
-	// Download the binary directly from GitHub releases.
-	// Asset name format: trivy_VERSION_Linux-64bit.tar.gz (confirmed stable across releases).
-	cmd := exec.CommandContext(ctx, "sh", "-c",
-		fmt.Sprintf(`set -e
-TMP_DIR=$(mktemp -d)
-trap 'rm -rf "$TMP_DIR"' EXIT
-curl -sSfL "https://github.com/aquasecurity/trivy/releases/download/v%[1]s/trivy_%[1]s_Linux-64bit.tar.gz" \
-  -o "$TMP_DIR/trivy.tar.gz"
-tar -xzf "$TMP_DIR/trivy.tar.gz" -C "$TMP_DIR" trivy
-mv "$TMP_DIR/trivy" %[2]s/trivy`,
-			t.installVersion, installDir))
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
+	if err := tools.InstallPinned(ctx, "trivy", t.installVersion); err != nil {
 		return fmt.Errorf("failed to install trivy: %w", err)
 	}
 	return t.CheckInstalled(ctx)

@@ -827,7 +827,7 @@ func (e *Executor) ExecuteAll(ctx context.Context, imageRef string) (*Summary, e
 ## Dependencies Summary
 
 ### External Dependencies
-- **Cosign:** v3.1.3+ (image signing)
+- **Cosign:** v3.1.7+ (image signing)
 - **Syft:** v1.51.0+ (SBOM generation)
 - **Grype:** v0.117.0+ (vulnerability scanning)
 - **Trivy:** v0.74.0+ (optional secondary scanner)

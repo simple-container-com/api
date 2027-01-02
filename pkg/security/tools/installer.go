@@ -9,12 +9,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 )
 
-// pathMu serializes PATH mutation in InstallIfMissing. os.Setenv is
+// pathMu serializes PATH mutation in InstallPinned. os.Setenv is
 // process-global, so concurrent installer calls (e.g., parallel tool
 // pre-flight) would otherwise race on the read-modify-write of $PATH and
 // silently drop newly-installed install dirs.
@@ -50,7 +49,7 @@ func (i *ToolInstaller) CheckInstalled(ctx context.Context, toolName string) err
 // InstallIfMissing checks if a tool is installed at the registered MinVersion
 // and auto-installs the pinned version if it is missing OR present-but-stale.
 // A bare PATH-only check is unsafe: e.g., a Blacksmith runner shipping cosign
-// 2.x would be accepted even though `MinVersion = 3.1.3`, and cosign 3.x
+// 2.x would be accepted even though `MinVersion = 3.1.7`, and cosign 3.x
 // changed several attestation-related defaults — silent acceptance lets the
 // runner-installed binary drive behavior instead of the SC-pinned version.
 // Supports: cosign, syft, grype, trivy.
@@ -66,30 +65,16 @@ func (i *ToolInstaller) InstallIfMissing(ctx context.Context, toolName string) e
 
 	fmt.Fprintf(os.Stderr, "Tool %s not found, attempting auto-install...\n", toolName)
 
-	installDir := resolveInstallDir()
-	script, err := installScript(toolName, tool.MinVersion, installDir)
-	if err != nil {
-		return fmt.Errorf("no auto-install available for %s: install manually from %s", toolName, tool.InstallURL)
-	}
-
-	fmt.Fprintf(os.Stderr, "Installing %s %s...\n", toolName, tool.MinVersion)
-	cmd := exec.CommandContext(ctx, "sh", "-c", script)
-	cmd.Stdout = os.Stderr // install output goes to stderr, not stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
+	if err := InstallPinned(ctx, toolName, tool.MinVersion); err != nil {
 		return fmt.Errorf("auto-install of %s failed: %w — install manually from %s", toolName, err, tool.InstallURL)
 	}
-
-	pathMu.Lock()
-	os.Setenv("PATH", prependToPath(installDir, os.Getenv("PATH")))
-	pathMu.Unlock()
 
 	// Verify installation succeeded AND meets the pinned MinVersion — a
 	// bare presence check would silently accept a stale binary that still
 	// shadows the install (e.g., kernel/glibc mismatch leaves the new
 	// download non-executable and PATH falls back to the old one).
 	if err := i.CheckInstalledWithVersion(ctx, toolName); err != nil {
-		return fmt.Errorf("%s install verification failed: %w — check %s", toolName, err, installDir)
+		return fmt.Errorf("%s install verification failed: %w — check PATH", toolName, err)
 	}
 
 	fmt.Fprintf(os.Stderr, "Tool %s installed successfully\n", toolName)
@@ -134,70 +119,6 @@ func resolveInstallDir() string {
 	dir := filepath.Join(home, ".local", "bin")
 	_ = os.MkdirAll(dir, 0o755)
 	return dir
-}
-
-// versionRe validates tool version strings to prevent shell injection.
-// Only allows digits, dots, and hyphens (e.g., "2.4.1", "0.98.0-rc1").
-var versionRe = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$`)
-
-// installScript returns a shell script that installs the named tool.
-// All tools are downloaded as direct binaries or tarballs from GitHub releases
-// (no piping remote scripts to sh). Version strings are validated to prevent
-// shell injection.
-func installScript(toolName, version, installDir string) (string, error) {
-	if !versionRe.MatchString(version) {
-		return "", fmt.Errorf("invalid version format %q for tool %s", version, toolName)
-	}
-
-	switch toolName {
-	case "cosign":
-		return fmt.Sprintf(`set -e
-TMP_DIR=$(mktemp -d)
-trap 'rm -rf "$TMP_DIR"' EXIT
-curl -sSfL "https://github.com/sigstore/cosign/releases/download/v%[1]s/cosign-linux-amd64" \
-  -o "$TMP_DIR/cosign"
-chmod +x "$TMP_DIR/cosign"
-mv "$TMP_DIR/cosign" %[2]s/cosign`, version, installDir), nil
-
-	case "syft":
-		// Direct tarball download from GitHub releases (no curl|sh).
-		// Detect OS/arch at runtime to support linux/darwin, amd64/arm64.
-		return fmt.Sprintf(`set -e
-TMP_DIR=$(mktemp -d)
-trap 'rm -rf "$TMP_DIR"' EXIT
-OS=$(uname -s | tr '[:upper:]' '[:lower:]')
-ARCH=$(uname -m); [ "$ARCH" = "x86_64" ] && ARCH="amd64"; [ "$ARCH" = "aarch64" ] && ARCH="arm64"
-curl -sSfL "https://github.com/anchore/syft/releases/download/v%[1]s/syft_%[1]s_${OS}_${ARCH}.tar.gz" \
-  -o "$TMP_DIR/syft.tar.gz"
-tar -xzf "$TMP_DIR/syft.tar.gz" -C "$TMP_DIR" syft
-chmod +x "$TMP_DIR/syft"
-mv "$TMP_DIR/syft" %[2]s/syft`, version, installDir), nil
-
-	case "grype":
-		// Direct tarball download from GitHub releases (no curl|sh).
-		return fmt.Sprintf(`set -e
-TMP_DIR=$(mktemp -d)
-trap 'rm -rf "$TMP_DIR"' EXIT
-OS=$(uname -s | tr '[:upper:]' '[:lower:]')
-ARCH=$(uname -m); [ "$ARCH" = "x86_64" ] && ARCH="amd64"; [ "$ARCH" = "aarch64" ] && ARCH="arm64"
-curl -sSfL "https://github.com/anchore/grype/releases/download/v%[1]s/grype_%[1]s_${OS}_${ARCH}.tar.gz" \
-  -o "$TMP_DIR/grype.tar.gz"
-tar -xzf "$TMP_DIR/grype.tar.gz" -C "$TMP_DIR" grype
-chmod +x "$TMP_DIR/grype"
-mv "$TMP_DIR/grype" %[2]s/grype`, version, installDir), nil
-
-	case "trivy":
-		return fmt.Sprintf(`set -e
-TMP_DIR=$(mktemp -d)
-trap 'rm -rf "$TMP_DIR"' EXIT
-curl -sSfL "https://github.com/aquasecurity/trivy/releases/download/v%[1]s/trivy_%[1]s_Linux-64bit.tar.gz" \
-  -o "$TMP_DIR/trivy.tar.gz"
-tar -xzf "$TMP_DIR/trivy.tar.gz" -C "$TMP_DIR" trivy
-mv "$TMP_DIR/trivy" %[2]s/trivy`, version, installDir), nil
-
-	default:
-		return "", fmt.Errorf("unknown tool: %s", toolName)
-	}
 }
 
 // CheckInstalledWithVersion checks if a tool is installed and meets minimum version requirements

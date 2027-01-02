@@ -222,7 +222,7 @@ func TestInstallIfMissingChecksVersion(t *testing.T) {
 	// satisfy. Prior to the fix, InstallIfMissing returned nil because the
 	// command was found in PATH — version was never compared. With the fix
 	// it must reject and attempt install (which then fails because there's
-	// no install script for "fake-versioned-tool" — exactly the surfacing
+	// no pinned release for "fake-versioned-tool" — exactly the surfacing
 	// behavior we want).
 	installer.registry.Register(ToolMetadata{
 		Name:        "fake-versioned-tool",
@@ -237,7 +237,7 @@ func TestInstallIfMissingChecksVersion(t *testing.T) {
 	err := installer.InstallIfMissing(ctx, "fake-versioned-tool")
 	// We expect a non-nil error: either the version-check rejection
 	// propagates, or it falls through to the install branch and the
-	// "unknown tool" install script returns its own error. The point of the
+	// installer returns its own "unknown tool" error. The point of the
 	// assertion is that we no longer get a silent nil return.
 	Expect(err).To(HaveOccurred(),
 		"InstallIfMissing must NOT silently accept a tool that does not meet MinVersion")
@@ -309,54 +309,4 @@ func TestPrependToPath(t *testing.T) {
 			Expect(prependToPath(tt.installDir, tt.currentPath)).To(Equal(tt.want))
 		})
 	}
-}
-
-func TestInstallScriptVersionValidation(t *testing.T) {
-	RegisterTestingT(t)
-
-	validVersions := []string{"2.4.1", "0.98.0", "1.0.0-rc1", "3.2.1-beta.2"}
-	invalidVersions := []string{"1.0; rm -rf /", "$(whoami)", "v1.0.0", "latest", ""}
-
-	for _, v := range validVersions {
-		_, err := installScript("cosign", v, "/tmp")
-		Expect(err).ToNot(HaveOccurred(), "installScript(cosign, %q) should succeed", v)
-	}
-	for _, v := range invalidVersions {
-		_, err := installScript("cosign", v, "/tmp")
-		Expect(err).To(HaveOccurred(), "installScript(cosign, %q) should fail", v)
-	}
-}
-
-func TestInstallScriptPlatformDetection(t *testing.T) {
-	RegisterTestingT(t)
-
-	// Verify syft/grype scripts detect OS/arch at runtime
-	for _, tool := range []string{"syft", "grype"} {
-		script, err := installScript(tool, "0.98.0", "/usr/local/bin")
-		Expect(err).ToNot(HaveOccurred())
-		Expect(containsAll(script, "uname -s", "uname -m", "${OS}", "${ARCH}")).To(BeTrue(),
-			"installScript(%s) should detect OS/arch at runtime", tool)
-	}
-}
-
-func containsAll(s string, subs ...string) bool {
-	for _, sub := range subs {
-		if !contains(s, sub) {
-			return false
-		}
-	}
-	return true
-}
-
-func contains(s, sub string) bool {
-	return len(s) >= len(sub) && searchString(s, sub)
-}
-
-func searchString(s, sub string) bool {
-	for i := 0; i <= len(s)-len(sub); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
-	}
-	return false
 }

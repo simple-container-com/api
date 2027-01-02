@@ -414,6 +414,24 @@ show_progress() {
   printf "   \b\b\b"
 }
 
+# Releases older than 2.6.5 and 3.1.3 can accept a `.cosign-bundle` without
+# applying the certificate identity and issuer checks (GHSA-fx35-mq7g-6g98),
+# so a pass from them proves nothing about who signed the tarball.
+# A version that can't be read counts as unsupported.
+cosign_version_supported() {
+  local version="$1"
+  if ! [[ "$version" =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+)([-+].*)?$ ]]; then
+    return 1
+  fi
+  local major="${BASH_REMATCH[1]}" minor="${BASH_REMATCH[2]}" patch="${BASH_REMATCH[3]}"
+  case "$major" in
+    0|1) return 1 ;;
+    2) (( minor > 6 || (minor == 6 && patch >= 5) )) ;;
+    3) (( minor > 1 || (minor == 1 && patch >= 3) )) ;;
+    *) return 0 ;;
+  esac
+}
+
 # Phase 2c — verify sc.sh tarball signatures before extraction.
 #
 # Every published tarball at dist.simple-container.com ships a sibling
@@ -438,6 +456,17 @@ verify_sc_tarball() {
     echo "    For end-to-end supply-chain integrity install cosign:"
     echo "    https://docs.sigstore.dev/system_config/installation/"
     return 0
+  fi
+
+  local cosign_version
+  cosign_version=$(cosign version 2>/dev/null | awk '$1 == "GitVersion:" {print $2; exit}') || true
+  if ! cosign_version_supported "$cosign_version"; then
+    echo "❌ cosign ${cosign_version:-(unknown version)} at $(command -v cosign) can't be used to verify the download."
+    echo "    Releases before 2.6.5 and 3.1.3 may skip the signer identity check:"
+    echo "    https://github.com/sigstore/cosign/security/advisories/GHSA-fx35-mq7g-6g98"
+    echo "    Upgrade cosign and run this script again:"
+    echo "    https://docs.sigstore.dev/system_config/installation/"
+    return 1
   fi
 
   echo -n "🔏 Fetching signature bundle... "

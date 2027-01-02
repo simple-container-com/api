@@ -1091,7 +1091,7 @@ var ToolRegistry = map[string]ToolMetadata{
     "cosign": {
         Name:       "Cosign",
         Command:    "cosign",
-        MinVersion: "v3.1.3",
+        MinVersion: "v3.1.7",
         InstallURL: "https://docs.sigstore.dev/cosign/installation/",
         Required:   true,
     },
