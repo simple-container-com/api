@@ -153,6 +153,16 @@ func (e *Executor) CancelStack(ctx context.Context) error {
 		return fmt.Errorf("invalid stack type: %s (must be 'client' or 'parent')", stackType)
 	}
 
+	// Same setup as a deploy. Without the parent repository's stacks a client
+	// stack cannot be reconciled, and the cancel fails with the lock still held.
+	config := OperationConfig{Scope: OperationScope(stackType), StackName: stackName, Env: environment}
+	if err := e.setupRepositoryAndConfig(ctx, config); err != nil {
+		return fmt.Errorf("stack cancellation setup failed: %w", err)
+	}
+	if err := e.revealSecrets(ctx, config); err != nil {
+		return fmt.Errorf("stack cancellation setup failed: %w", err)
+	}
+
 	// Initialize notifications for cancellation alerts
 	e.logger.Info(ctx, "📢 Initializing notifications for cancellation alerts...")
 	if err := e.setupNotificationsForCancellation(ctx, stackName, environment, stackType == "client"); err != nil {
