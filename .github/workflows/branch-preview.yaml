@@ -53,9 +53,6 @@ jobs:
     runs-on: ${{ vars.FORGE_CI_RUNNER && fromJSON(vars.FORGE_CI_RUNNER) || fromJSON('["blacksmith-8vcpu-ubuntu-2204"]') }}
     timeout-minutes: 60
     needs: prepare
-    outputs:
-      cicd-bot-telegram-token: ${{ steps.telegram-secrets.outputs.cicd-bot-telegram-token }}
-      cicd-bot-telegram-chat-id: ${{ steps.telegram-secrets.outputs.cicd-bot-telegram-chat-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -88,14 +85,9 @@ jobs:
           ${{ secrets.SC_CONFIG }}
           EOF
           sc secrets reveal
-      - name: get openai key
-        id: get-openai-key
-        run: |
-          echo "openai-key=$(sc stack secret-get -s dist openai-api-key 2>/dev/null || echo '')" >> $GITHUB_OUTPUT
       - name: prepare sc tool (rebuild)
         shell: bash
         env:
-          OPENAI_API_KEY: ${{ steps.get-openai-key.outputs.openai-key }}
           SKIP_EMBEDDINGS: "true"
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |-
@@ -154,11 +146,6 @@ jobs:
           # 2143-package graph; the limit only needs to not be the thing that
           # fails.
           bin/golangci-lint run --fix --timeout 15m -v
-      - name: get telegram secrets
-        id: telegram-secrets
-        run: |
-          echo "cicd-bot-telegram-token=$(./bin/sc stack secret-get -s dist cicd-bot-telegram-token)" >> $GITHUB_OUTPUT
-          echo "cicd-bot-telegram-chat-id=$(./bin/sc stack secret-get -s dist cicd-bot-telegram-chat-id)" >> $GITHUB_OUTPUT
       - name: upload bin directory artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
         with:
@@ -880,8 +867,8 @@ jobs:
         continue-on-error: true
         uses: simple-container-com/actions/notify-telegram@bfa04ded2bf29f6e84754838f4684ab9df292b42 # main
         with:
-          chat-id:   ${{ needs.build-setup.outputs.cicd-bot-telegram-chat-id }}
-          token:     ${{ needs.build-setup.outputs.cicd-bot-telegram-token }}
+          chat-id:   ${{ secrets.CICD_BOT_TELEGRAM_CHAT_ID }}
+          token:     ${{ secrets.CICD_BOT_TELEGRAM_TOKEN }}
           text:      '✅ Preview published: '
           link-url:  ${{ format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
           link-text: 'v${{ needs.prepare.outputs.version }}'
@@ -891,8 +878,8 @@ jobs:
         continue-on-error: true
         uses: simple-container-com/actions/notify-telegram@bfa04ded2bf29f6e84754838f4684ab9df292b42 # main
         with:
-          chat-id:   ${{ needs.build-setup.outputs.cicd-bot-telegram-chat-id }}
-          token:     ${{ needs.build-setup.outputs.cicd-bot-telegram-token }}
+          chat-id:   ${{ secrets.CICD_BOT_TELEGRAM_CHAT_ID }}
+          token:     ${{ secrets.CICD_BOT_TELEGRAM_TOKEN }}
           text:      '❗ Preview failed: '
           link-url:  ${{ format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
           link-text: 'v${{ needs.prepare.outputs.version }}'
