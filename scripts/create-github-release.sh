@@ -4,7 +4,7 @@
 # every signed sidecar produced by the publish pipeline.
 #
 # Invoked from .github/workflows/push.yaml docker-finalize job, after
-# `welder run tag-release` (which pushes the git tag) and `welder
+# the `publish-git-tag` job (which pushes the git tag) and `welder
 # deploy -e prod` (which uploads the tarballs + sidecars to dist).
 #
 # Why a Release object: OpenSSF Scorecard's Signed-Releases check
@@ -97,14 +97,14 @@ if [ ${#assets[@]} -eq 0 ]; then
   exit 1
 fi
 
-# Tag name matches what welder.yaml's tag-release task pushed, which
-# is `${project:version}` — NO `v` prefix. (branch-preview.yaml
+# Tag name matches what the `publish-git-tag` job pushed, which is
+# `prepare.outputs.version` — NO `v` prefix. (branch-preview.yaml
 # separately pushes `v`-prefixed tags for preview builds, but those
 # are filtered out by the preview-tag guard above.) The Release
 # `--title` keeps the human-readable `v` for UI niceness.
 #
-# --verify-tag ensures `welder run tag-release` already pushed the
-# tag (it ran two steps earlier in push.yaml). --generate-notes pulls
+# --verify-tag ensures `publish-git-tag` already pushed the tag (it is
+# a `needs:` of this job). --generate-notes pulls
 # release notes from commits/PRs since the previous tag (default
 # GitHub formatting — flat list of merged PRs).
 gh release create "${VERSION}" "${assets[@]}" \
