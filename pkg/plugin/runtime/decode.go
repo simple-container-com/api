@@ -15,7 +15,7 @@ import (
 // InputValue tree first — nested maps and lists (e.g. stackConfig.image.*
 // in an aws lambda deploy) round-trip correctly, which the earlier
 // scalar-only variants in aws/mongodb/cloudru's main.go lost. Live-caught
-// against forge-notifier staging preview 2026-10-30.
+// against a staging preview on 2026-10-30.
 //
 // Returns yaml.Unmarshal's error directly; callers typically wrap it with
 // the resource-type context.

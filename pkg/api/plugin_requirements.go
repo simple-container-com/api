@@ -21,8 +21,8 @@ import (
 // in server.yaml and auto-inject the latest release BEFORE any Pulumi
 // state is touched.
 //
-// See forge/docs/design/2026-10-24/sc-plugin-architecture/
-// 04-no-destroy-invariant.md Addendum J.
+// See the sc-plugin-architecture design notes,
+// 04-no-destroy-invariant Addendum J.
 type PluginRequirement struct {
 	// PluginName is the key operators write under `plugins:` in server.yaml.
 	// It MUST match the name the plugin itself uses — it's what SC core

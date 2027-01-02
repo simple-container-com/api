@@ -157,7 +157,7 @@ func (m *multiRegistrar) declaredSummary() []string {
 // by account ID), and re-initializing it would attempt to register
 // the SAME provider URN twice — which the engine rejects.
 //
-// Live-caught 2026-11-17 on forge parent provision 44157694221:
+// Live-caught 2026-11-17 on a parent provision:
 // an earlier attempt (api PR #636) to re-init the registrar
 // per-(name, baseZone) tripped a `Duplicate resource URN
 // 'pulumi:providers:cloudflare::<accountId>'` panic. Per-call zone
@@ -272,8 +272,8 @@ func (m *multiRegistrar) ProvisionDomainForEndpoint(ctx *sdk.Context, stack api.
 	// we don't re-build the registrar here. Re-initializing it would
 	// register a second Pulumi Provider resource with the same URN
 	// (account-ID-keyed in sc-plugin-cloudflare), which the engine
-	// rejects as a duplicate — live-caught 2026-11-17 on forge
-	// provision run 44157694221. The registrar impl grows per-call
+	// rejects as a duplicate — live-caught 2026-11-17 on a parent
+	// provision. The registrar impl grows per-call
 	// zone lookup instead (sc-plugin-cloudflare's
 	// ProvisionDomainForEndpoint reads endpoint.BaseZone and looks up
 	// that zone on-demand).

@@ -112,8 +112,8 @@ func RegisterPluginStackConverter(c PluginStackConverter) {
 // for `${X}` placeholder substitution, and that walker calls
 // reflect.Value.Set on every field. A reflect.Set into an unexported
 // field panics with "reflect.Value.Set using value obtained using
-// unexported field" — live-caught on forge-aigateway isolated run
-// 41469779418 (2026-11-02), which panicked before any resource was
+// unexported field" — live-caught on an isolated-stack run on
+// 2026-11-02, which panicked before any resource was
 // provisioned and failed every service in the matrix.
 //
 // Also satisfies the no-op side of each interface for stacks whose
@@ -151,7 +151,7 @@ type PluginPreparedInput struct {
 	// the client's `{"stackConfig":{…}}` but NOT for a plugin-owned template,
 	// where the descriptor carries this struct instead and there is no
 	// `stackConfig` key anywhere in it. That is why
-	// forge-landing-ru-apex--staging kept failing with `no yc-dns registrar
+	// an apex-domain staging stack kept failing with `no yc-dns registrar
 	// initialised that serves "simple-forge.ru"` even after the probe learned
 	// the nested-Site spelling: the probe was being handed the wrong object.
 	//
@@ -172,7 +172,7 @@ type PluginPreparedInput struct {
 // `Site` becomes a capital-S nested object, and the next config shape
 // that grows an inline-tagged named field breaks it again. The compiler
 // knows all of this; a probe only guesses. See
-// forge/docs/roadmap/items/plugin-bus-json-yaml-inline-tag-asymmetry.md.
+// roadmap item plugin-bus-json-yaml-inline-tag-asymmetry.
 //
 // Returns "" for a worker-only stack that declares no domain, which is a
 // legitimate answer and not an error.
@@ -261,7 +261,7 @@ func (p *PluginPreparedInput) DependsOnResources() []StackConfigDependencyResour
 // baseDnsZone: ..., uses: [...], dependsOnResources: [...]}` — and
 // the plugin's decoder would find every expected Input field at the
 // top level is nil, panic'ing on first dereference. Live-caught on
-// forge-aigateway isolated-stack run 41483738313 (2026-11-02).
+// an isolated-stack run on 2026-11-02.
 //
 // Returning just p.Input makes the wire shape identical to what SC
 // core's pre-A2 Prepare*ForDeploy produced: the raw typed Input is
@@ -298,7 +298,7 @@ func (p *PluginPreparedInput) MarshalJSON() ([]byte, error) {
 // have a legacy mapping entry). Types born post-A2 fall through to
 // this path and need the plugin pin advanced — see 2026-11-02
 // incident report at
-// forge/docs/roadmap/items/sc-convertstackconfig-unimplemented-breaks-every-deploy.md.
+// roadmap item sc-convertstackconfig-unimplemented-breaks-every-deploy.
 func incompatibleTemplateTypeError(stackName, typeName string) error {
 	if binding, ok := IsPluginOwnedType(typeName); ok {
 		return errors.Errorf(

@@ -13,7 +13,7 @@ import (
 	"github.com/simple-container-com/api/pkg/template"
 )
 
-// Reproduces the forge-conductor failure against api v2026.11.11: a plugin-
+// Reproduces the isolated-verify failure against api v2026.11.11: a plugin-
 // owned state-storage config holds `${auth:aws}` in its credentials field,
 // the placeholder resolver walks the stack, and the plugin bus sends the
 // serialised config to the sidecar. The failure says the plugin received
@@ -59,7 +59,7 @@ func TestResolve_PluginFieldConfig_CredentialsAndRawResolved(t *testing.T) {
 	// 1. The typed Credentials field — read by SC-core-side login.go's
 	//    `authCfg.CredentialsValue()` — must hold the resolved JSON blob.
 	Expect(cfg.Credentials).ToNot(ContainSubstring("${"),
-		"PluginFieldConfig.Credentials still contains an unresolved placeholder — forge-conductor regression (run 41680853191)")
+		"PluginFieldConfig.Credentials still contains an unresolved placeholder — the 2026-11-03 isolated-verify regression")
 	Expect(cfg.Credentials).To(ContainSubstring("accessKey"))
 
 	// 2. The Raw map's credentials key. If the walker misses this, the

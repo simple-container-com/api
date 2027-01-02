@@ -32,8 +32,8 @@ func TestLinknameResolves(t *testing.T) {
 
 // TestResourceInputForComputeProcess_ParentEnvSwap exercises the
 // child-env vs parent-env lookup-key preference that compute processors
-// depend on. See forge-storage isolated run 41290064279 for the live-caught
-// failure this guards against.
+// depend on. See the 2026-11-01 isolated-stack failure for the
+// live-caught case this guards against.
 func TestResourceInputForComputeProcess_ParentEnvSwap(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

@@ -16,8 +16,7 @@ import (
 // secrets-provider tokens without `:` — the aws plugin's `s3-bucket`,
 // the yandex plugin's `yc-object-storage` + `yc-kms`, etc. — failed
 // at parse time with "unknown provisioner field config type".
-// Live-caught on forge-conductor isolated verify run 41670670084
-// (2026-11-03).
+// Live-caught on an isolated verify run (2026-11-03).
 //
 // Pre-A3, each plugin's /api/init() populated TWO maps per
 // state-storage / secrets-provider type:
@@ -87,12 +86,12 @@ func TestRegisterPluginOwnedType_PopulatesCorrectMaps(t *testing.T) {
 }
 
 // TestReadProvisionerFieldConfig_PluginOwnedStateStore_Succeeds is the
-// REGRESSION ANCHOR for the forge-conductor run 41670670084 failure.
+// REGRESSION ANCHOR for the 2026-11-03 isolated-verify failure.
 // Before the mapping.go fix, this would have failed with
 //
 //	unknown provisioner field config type "ptest-regr-s3-bucket"
 //
-// which is the exact error forge-conductor hit against api v2026.11.10.
+// which is the exact error that failure hit against api v2026.11.10.
 func TestReadProvisionerFieldConfig_PluginOwnedStateStore_Succeeds(t *testing.T) {
 	RegisterTestingT(t)
 	const token = "ptest-regr-s3-bucket"
@@ -109,7 +108,7 @@ func TestReadProvisionerFieldConfig_PluginOwnedStateStore_Succeeds(t *testing.T)
 	got, err := ReadProvisionerFieldConfig(token, rawCfg)
 	Expect(err).ToNot(HaveOccurred(),
 		"ReadProvisionerFieldConfig must succeed for a plugin-owned state-storage token — "+
-			"the forge-conductor regression (run 41670670084) failed exactly here")
+			"the 2026-11-03 isolated-verify regression failed exactly here")
 
 	wrapped, ok := got.Config.(*PluginFieldConfig)
 	Expect(ok).To(BeTrue(), "config should be wrapped in *PluginFieldConfig, got %T", got.Config)

@@ -26,7 +26,7 @@ import (
 //     false` annotation. Here: `clientTls`.
 //
 // `useSSL` is kept working as the deprecated spelling of `clientTls` because stacks in
-// the fleet set it today (forge-baas and forge-atrium both do) and a rename that breaks
+// the fleet set it today and a rename that breaks
 // a deployed server.yaml is not a naming fix, it is an outage. A contradiction between
 // the two spellings is refused rather than resolved silently.
 //

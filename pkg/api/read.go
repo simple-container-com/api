@@ -298,8 +298,8 @@ func DetectPerStackResourcesType(p *PerStackResourcesDescriptor) (*PerStackResou
 				// (Pulumi gRPC type-token convention) are routed to SC plugins
 				// at provision time. The config-tier skips strict validation
 				// for them — the plugin's Schema RPC authoritatively declares
-				// which types it owns. See
-				// forge/docs/design/2026-10-24/sc-plugin-architecture/.
+				// which types it owns. See the sc-plugin-architecture
+				// design notes.
 				if strings.Count(resource.Type, ":") >= 2 {
 					resources.Resources[resourceName] = resource
 					p.Resources[stackName] = resources
@@ -462,9 +462,8 @@ func ReadProvisionerFieldConfig(cType string, config *Config) (Config, error) {
 		// uses for resource types. A provisioner field type with a `:` prefix
 		// (sc-plugin:name shape, or similar namespaced token) is routed to a
 		// pre-engine SC plugin; the plugin's InitStateStore / InitSecretsProvider
-		// RPC takes the raw config. See Addendum C in
-		// forge/docs/design/2026-10-24/sc-plugin-architecture/
-		// 04-no-destroy-invariant.md.
+		// RPC takes the raw config. See Addendum C in the
+		// sc-plugin-architecture design notes, 04-no-destroy-invariant.
 		if strings.Contains(cType, ":") {
 			return pluginFieldConfig(cType, config), nil
 		}
@@ -630,8 +629,8 @@ func (p *PluginFieldConfig) CredentialsValue() string {
 	// typed AccountConfig has `Account string` — json.Unmarshal of a
 	// JSON number into a string field errors with
 	// "json: cannot unmarshal number into Go struct field AccountConfig.account
-	// of type string". Live-caught on forge-runtime isolated verify
-	// run 41728259367 (2026-11-03). AWS/YC/Cloudru auth fields are
+	// of type string". Live-caught on an isolated verify run on
+	// 2026-11-03. AWS/YC/Cloudru auth fields are
 	// string-typed on every typed AccountConfig struct, so coercing
 	// numeric scalars to strings restores the lenient semantics the
 	// pre-A3 typed unmarshal had (Go's encoding/yaml coerces numbers
@@ -662,12 +661,12 @@ func (p *PluginFieldConfig) CredentialsValue() string {
 // field whose content is itself structured — a stringified JSON object,
 // an inline JSON array, a serialized map. Known instances:
 //
-//   - Number-as-string: fixed by the branches above after forge-conductor
-//     isolated verify run 41728259367 (nested `accountId` numeric).
+//   - Number-as-string: fixed by the branches above after the 2026-11-03
+//     isolated verify failure (nested `accountId` numeric).
 //   - Object-as-string: measured against sc-plugin-mws's
 //     `AccountConfig.ServiceAccountAuthorizedKey` (verbatim authorized-key
 //     JSON document), 2026-11-06. See
-//     forge/docs/design/2026-11-01/plugin-extraction-playbook/ Trap 20.
+//     the plugin-extraction-playbook design notes, Trap 20.
 //
 // The timing is what makes it a trap, not the message. This coercer
 // only ever runs on the OPAQUE path — `PluginFieldConfig.CredentialsValue()`
@@ -827,8 +826,8 @@ func (p *PluginFieldConfig) DnsRecords() []DnsRecord {
 // means a stray stale value in Raw is beaten by the typed field, so a
 // re-run after an edit cannot ship pre-resolution data.
 //
-// Live-caught 2026-11-03 on forge-conductor isolated verify run
-// 41680853191: plugin received `credentials: "${auth:aws}"` because
+// Live-caught 2026-11-03 on an isolated verify run: plugin received
+// `credentials: "${auth:aws}"` because
 // json.Marshal(*PluginFieldConfig) only emitted the four typed fields,
 // and the resolver's path to one of them was obstructed by an
 // unexported ancestor. Merging via Raw sidesteps that walker-path

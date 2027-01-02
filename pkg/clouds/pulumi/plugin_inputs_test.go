@@ -226,7 +226,7 @@ func TestResourceSidecar_ForwardsConfigAndComputeEnv(t *testing.T) {
 // `params.ResourceOutputs[registryResource].Ref` and errored with
 // `expected registry resource %q to be present in outputs for %q in %q`
 // because this sidecar previously left `DependencyOutputsJson` empty. See
-// forge/docs/roadmap/items/sc-plugin-dependency-outputs-not-populated.md.
+// roadmap item sc-plugin-dependency-outputs-not-populated.
 func TestResourceSidecar_PacksDependencyOutputs(t *testing.T) {
 	RegisterTestingT(t)
 	withActiveSession(t)

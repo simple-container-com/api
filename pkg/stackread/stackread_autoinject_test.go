@@ -15,8 +15,8 @@ import (
 )
 
 // TestReadServerDescriptor_RecordsAutoInjectedPluginSpec is the
-// regression anchor for the alphamind-blog cloud-compose deploy failure
-// (GitHub Actions run 41823803096):
+// regression anchor for a cloud-compose deploy failure caught in CI
+// on a parent stack whose server.yaml had no `plugins:` block:
 //
 //	stackread: no plugin spec recorded for plugin "aws" — did the pre-parse run?
 //

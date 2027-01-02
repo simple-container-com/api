@@ -27,7 +27,7 @@ func init() {
 		TemplateTypeVmCompose: ToVmComposeConfig,
 	})
 
-	// Both converters, because the first stack this path has to carry (forge-atrium) is
+	// Both converters, because the first stack this path has to carry is
 	// `type: single-image`, not `cloud-compose`. A template that registered only the
 	// compose converter would fail that stack at deploy time with "no converter for
 	// template type", which reads like a broken installation rather than a missing

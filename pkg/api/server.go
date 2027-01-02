@@ -95,7 +95,7 @@ type ServerDescriptor struct {
 
 	// Plugins advertises out-of-tree cloud plugins SC core should spawn and
 	// route resource dispatch to. Phase 0 Step 4 of sc-plugin-architecture;
-	// details in forge/docs/design/2026-10-24/sc-plugin-architecture/03-architecture.md.
+	// details in the sc-plugin-architecture design notes, 03-architecture.
 	Plugins map[string]PluginSpec `json:"plugins,omitempty" yaml:"plugins,omitempty"`
 }
 
@@ -212,7 +212,7 @@ type ResourceInput struct {
 	// ingress, signingKey, …) onto its typed input struct before building
 	// the cloud resource. nil for non-component dispatches — every existing
 	// ProvisionFunc on main sees this unset and keeps working. See
-	// forge/docs/design/2026-11-10/sc-components-platform/README.md §#19 for
+	// the sc-components-platform design notes §#19 for
 	// the shape + the memory
 	// `interface_assertion_against_plugin_owned_value_fails_in_prod` for why
 	// SC core cannot type-overlay plugin-owned fields itself.

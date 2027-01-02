@@ -215,14 +215,15 @@ which build it is.
 
 To learn which CLI actually ran, grep the job log for
 `Simple Container CLI version:` — never infer it from the workflow input.
-It prints twice: the requested tag, then the resolved number. forge-baas
-across 2026-10-29 and 10-30, under an identical workflow input:
+It prints twice: the requested tag, then the resolved number. One stack
+produced three different outcomes across 2026-10-29 and 10-30, under an
+identical workflow input:
 
-| run | CLI logged | result |
+| deploy | CLI logged | result |
 |---|---|---|
-| 40953533956 (10-29 20:57) | `latest` → 2026.10.45 | red (nil-pointer panic) |
-| 41101319935 (10-30 17:45) | `latest` → 2026.10.50 | red (both stacks) |
-| 41113107084 (10-30 19:10) | `latest` → 2026.10.52 | green |
+| 10-29 20:57 | `latest` → 2026.10.45 | red (nil-pointer panic) |
+| 10-30 17:45 | `latest` → 2026.10.50 | red (both stacks) |
+| 10-30 19:10 | `latest` → 2026.10.52 | green |
 
 **That sequence shows the CLI float, but it does NOT isolate the CLI as
 the cause of the outcome change** — until the plugins block in the parent
@@ -366,19 +367,19 @@ you expect to be untouched is the pass criterion.
 If the plan wants to **create and delete the same shape of resource at once
 with a different URN** — a Secret, a provider, a DatabaseUser, a worker
 script — you've hit a URN-parity miss between in-tree and the plugin. Three
-patterns bit forge's own staging smoke on 2026-10-30:
+patterns bit our own staging smoke on 2026-10-30:
 
 - **Secret name uses the parent CLI stack name**
   (`<stack>--<env>--values----<KEY>`), not the child stack. If the preview
-  turns `forge-notifier--staging--values----API_KEY` into
-  `forge-notifier--staging--staging--values----API_KEY` (note the doubled
+  turns `myservice--staging--values----API_KEY` into
+  `myservice--staging--staging--values----API_KEY` (note the doubled
   `staging`), the plugin is reading the child name. Fixed in `sc`
   `v2026.10.53+` by carrying both via a new `cli_stack_name` header field.
 - **Provider URN flips between parent and child prefix** on the first
   deploy that moves a `uses:` dependency type to the plugin bus — e.g.
   mongodb-atlas going from
-  `forge-notifier--staging--mongodb-atlas--mongodb--staging--provider--staging`
-  (child, in-tree) to `forge-notifier--mongodb-atlas--…` (parent, plugin).
+  `myservice--staging--mongodb-atlas--mongodb--staging--provider--staging`
+  (child, in-tree) to `myservice--mongodb-atlas--…` (parent, plugin).
   This destroys the DatabaseUser + random password with it. Also fixed in
   `sc` `v2026.10.53+` once the compute-processor sidecar carries the child
   name.
@@ -412,7 +413,7 @@ closing the Context before async `RegisterResource` goroutines resolved their
 URNs. SC core saw no registrations for this run, concluded "those resources
 no longer exist in the program", and planned a destroy of each. Live-caught
 across all five plugins in the week of 2026-10-27 — see
-`forge/docs/design/2026-10-24/sc-plugin-architecture/04-no-destroy-invariant.md`.
+the internal non-destroy-invariant design notes.
 
 **Fix**: pin to a cascade-fix release of each plugin, listed in §7.1 below.
 These releases replace `defer done()` with a drain-and-settle helper that
@@ -493,7 +494,7 @@ A `server.yaml` edit that only changes an operator-visible knob — the
 the parent's registrar `cloudflare:index/record:Record`, its Cloudflare
 worker-script, and the `mongodb-password-*` SecretsManager entry on AWS. The
 Atlas cluster itself is also replaced (truncated name, new ID). Live-caught
-on forge-notifier run 41330569069 (2026-11-01).
+on a staging stack on 2026-11-01.
 
 Root cause: `sc-plugin-mongodb` before `v2026.11.01-c9f5514` fed the operator's
 custom `ClusterName` into BOTH the Pulumi logical resource name (which
@@ -516,7 +517,7 @@ After pinning sc-plugin-aws `v2026.11.01-91284ba` or earlier, a deployed
 Lambda / ECS task comes up with `uses:`-sourced env vars unset — the Mongo
 URI, S3 bucket name, etc. that the parent stack correctly exports — even
 though the preview plan reads clean and the deploy exits 0. Live-caught on
-forge-notifier run 41336224941 (2026-11-01).
+a staging stack on 2026-11-01.
 
 Root cause: sc-plugin-aws's `capturingCollector` had one `envVars` pool and
 an ECS-only `inputSecrets`, and its `EnvVariables()` / `SecretEnvVariables()`
@@ -536,8 +537,8 @@ A Lambda / ECS / static-site stack with `domain:` configured deploys green,
 but the Cloudflare CNAME + Worker script that should point at the Lambda
 URL / ALB never appears. The deploy plan is small (unrelated creates +
 updates); nothing in the plan or the Lambda logs flags a problem; the
-registrar plugin's own log is quiet. Live-caught on forge-notifier run
-41339900839 (2026-11-01).
+registrar plugin's own log is quiet. Live-caught on a staging stack on
+2026-11-01.
 
 Root cause: sc-plugin-aws's cross-plugin registrar bridge
 (`scCoreRegistrar.NewDnsRecord` / `NewOverrideHeaderRule` /

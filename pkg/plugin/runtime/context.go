@@ -89,7 +89,7 @@ func WithContextFactory(fn func(context.Context, *scpluginv1.RequestHeader) (*sd
 // in-flight registrations will be dropped and SC core will plan a destroy
 // of every state entry on the next apply.
 //
-// See forge/docs/design/2026-10-24/sc-plugin-architecture/04-no-destroy-invariant.md
+// See the sc-plugin-architecture design notes, 04-no-destroy-invariant
 // Addendum U for the cascade this guard prevents.
 func NewContext(ctx context.Context, h *scpluginv1.RequestHeader, opts ...ContextOption) (*Context, error) {
 	o := &contextOptions{}

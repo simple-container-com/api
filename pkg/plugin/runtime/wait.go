@@ -8,10 +8,9 @@
 // five plugin extractions eventually converged on; packaging them here keeps the
 // next extraction (gcp) from re-copying the same four helpers again.
 //
-// See forge/docs/design/2026-11-01/plugin-extraction-playbook/ for the trap
-// catalogue this package exists to prevent, and forge/docs/design/2026-10-24/
-// sc-plugin-architecture/04-no-destroy-invariant.md Addendum V for the
-// methodology that produced it.
+// See the plugin-extraction-playbook design notes for the trap catalogue this
+// package exists to prevent, and the sc-plugin-architecture design notes,
+// 04-no-destroy-invariant Addendum V, for the methodology that produced it.
 package runtime
 
 import (

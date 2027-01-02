@@ -171,8 +171,7 @@ func RegisterPluginOwnedType(name string, kind PluginOwnedKind, pluginName strin
 	// (pkg/api/read.go). The pre-A3 plugin /api/init() populated BOTH
 	// maps via separate RegisterProviderConfig + RegisterProvisionerFieldConfig
 	// calls; after the strip, dynamic discovery has to seed both. Live-
-	// caught 2026-11-03 on forge-conductor isolated verify
-	// (run 41670670084): parse failed with
+	// caught 2026-11-03 on an isolated verify run: parse failed with
 	// `unknown provisioner field config type "s3-bucket"` because
 	// providerConfigMapping was populated by stackread but
 	// provisionerFieldConfigMapping was not.
@@ -196,8 +195,8 @@ func RegisterPluginOwnedType(name string, kind PluginOwnedKind, pluginName strin
 // does NOT satisfy api.AuthConfig, so AuthDescriptor.AuthConfig() errored,
 // DetectAuthProvider returned the error, ReadSecretsDescriptor silently
 // dropped the whole secrets.yaml (IgnoreSecretsMissing=true swallows the
-// error), and `${auth:aws}` never resolved. Live-caught on forge-runtime
-// isolated verify run 41711977418 (2026-11-03): walker-diag showed
+// error), and `${auth:aws}` never resolved. Live-caught on an isolated
+// verify run (2026-11-03): walker-diag showed
 // `${auth:aws}` entering and leaving the walker unchanged — not because
 // the walker missed the string, but because tplAuth could not find
 // `stack.Secrets.Auth["aws"]`, which was absent because secrets parse

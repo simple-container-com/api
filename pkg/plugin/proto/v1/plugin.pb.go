@@ -1,6 +1,6 @@
 // Simple Container plugin bus — v1 (draft, Phase 0 Step 1 of sc-plugin-architecture).
 //
-// See forge/docs/design/2026-10-24/sc-plugin-architecture/03-architecture.md §3 for
+// See the sc-plugin-architecture design notes, 03-architecture §3, for
 // why there are TWO orthogonal gRPC conversations in an sc deploy:
 //
 //   (1) SC plugin bus — this file. SC core ↔ plugin, hashicorp/go-plugin transport.
@@ -14,7 +14,7 @@
 // Design pins:
 //   - URN byte-identity: the plugin receives the provider URN SC core has already
 //     computed (via provision.go:320's deterministic template). See
-//     forge/docs/design/2026-10-24/sc-plugin-architecture/04-no-destroy-invariant.md.
+//     the sc-plugin-architecture design notes, 04-no-destroy-invariant.
 //   - Secrets are placeholders on this bus; real resolution happens via the callback
 //     service below (Vault pattern — see 03 §6.3).
 //   - Reattach (go-plugin's ReattachConfig) is NOT v1. Fields reserved.
@@ -184,8 +184,8 @@ type RequestHeader struct {
 	//
 	// Deprecated in favour of sccore_address below: the broker's host→plugin
 	// ConnInfo delivery races the plugin's first Dial even when host-side
-	// Accept is synchronous (observed on sc-plugin-aws / forge-notifier
-	// staging preview, 2026-10-30). A plain TCP endpoint is simpler and
+	// Accept is synchronous (observed on an sc-plugin-aws staging
+	// preview, 2026-10-30). A plain TCP endpoint is simpler and
 	// deterministic. Kept wire-compatible.
 	SccoreBrokerStream uint32 `protobuf:"varint,9,opt,name=sccore_broker_stream,json=sccoreBrokerStream,proto3" json:"sccore_broker_stream,omitempty"`
 	// SCCore callback endpoint SC core serves this plugin's PeerInvoke /
@@ -193,9 +193,9 @@ type RequestHeader struct {
 	// TCP (loopback-only). Empty when SC core does not expose a callback
 	// (older core, test harnesses). Prefer this over sccore_broker_stream.
 	SccoreAddress string `protobuf:"bytes,11,opt,name=sccore_address,json=sccoreAddress,proto3" json:"sccore_address,omitempty"`
-	// The CLI `--stack` value (parent-stack name — e.g. "forge-notifier"), as
+	// The CLI `--stack` value (parent-stack name — e.g. "myservice"), as
 	// distinct from `stack_name` which carries the childStack name
-	// ("forge-notifier--staging"). In-tree drivers received stack.Name = CHILD
+	// ("myservice--staging"). In-tree drivers received stack.Name = CHILD
 	// (via `stack` arg) AND deployParams.StackName = PARENT (via
 	// `input.StackParams.StackName`). Both are used, and they shape different
 	// URNs: a Lambda function/ECR repo named off `stack.Name` CHILD prefix; a
@@ -740,7 +740,7 @@ type SchemaResponse struct {
 	PulumiPlugins []*PulumiPluginRequirement `protobuf:"bytes,7,rep,name=pulumi_plugins,json=pulumiPlugins,proto3" json:"pulumi_plugins,omitempty"`
 	// Secrets-provider types this plugin can initialise (e.g. "awskms", "gcpkms",
 	// "azurekeyvault"). Step 4b of sc-plugin-architecture; see Addendum C in
-	// forge/docs/design/2026-10-24/sc-plugin-architecture/04-no-destroy-invariant.md.
+	// the sc-plugin-architecture design notes, 04-no-destroy-invariant.
 	// SC dispatches these pre-engine, same lifecycle as state_store_types.
 	SecretsProviderTypes []string `protobuf:"bytes,8,rep,name=secrets_provider_types,json=secretsProviderTypes,proto3" json:"secrets_provider_types,omitempty"`
 	// VM drivers this plugin provides — the `provider:` values a parent stack's
@@ -775,7 +775,7 @@ type SchemaResponse struct {
 	// `aws:ecs/taskDefinition:TaskDefinition`, where every deploy
 	// publishes a new revision and the FargateService re-references the
 	// new ARN on the same deploy. See
-	// forge/docs/roadmap/items/sc-safe-to-replace-via-plugin-schema.md.
+	// roadmap item sc-safe-to-replace-via-plugin-schema.
 	SafeToReplaceTypes []string `protobuf:"bytes,10,rep,name=safe_to_replace_types,json=safeToReplaceTypes,proto3" json:"safe_to_replace_types,omitempty"`
 	// Resource types this plugin declares as SAFE for Pulumi's `replace`
 	// op under rule 2: the replace IS a delete+create of the same URN,
@@ -808,7 +808,7 @@ type SchemaResponse struct {
 	//
 	// When in doubt, leave it off — the operator can still opt out
 	// per deploy with SC_ALLOW_DESTRUCTIVE_REPLACE=1. See
-	// forge/docs/roadmap/items/sc-plugin-registerable-config-regenerated-types.md.
+	// roadmap item sc-plugin-registerable-config-regenerated-types.
 	ConfigRegeneratedTypes []string `protobuf:"bytes,19,rep,name=config_regenerated_types,json=configRegeneratedTypes,proto3" json:"config_regenerated_types,omitempty"`
 	// AuthTypes lists the `type:` discriminators a plugin's auth
 	// configs use — e.g. `gcp-service-account`, `mws-service-account`,
@@ -827,7 +827,7 @@ type SchemaResponse struct {
 	// register `mws-service-account` and `gcp-service-account` from
 	// plugins not in the bootstrap table — both died at parse with
 	// `unknown auth type` before any provisioning work ran. See
-	// forge/docs/roadmap/items/sc-plugin-auth-type-has-no-wire-path.md.
+	// roadmap item sc-plugin-auth-type-has-no-wire-path.
 	//
 	// Older plugin binaries that pre-date this field send no auth_types,
 	// the stackread loop runs zero times, and the bootstrap-table seed
@@ -856,7 +856,7 @@ type SchemaResponse struct {
 	// trap in the first fortnight of the plugin-split work; this design avoids
 	// the 8th.
 	//
-	// See forge/docs/design/2026-11-10/sc-components-platform/README.md §P1
+	// See the sc-components-platform design notes §P1
 	// (Path A — Schema-advertised + .Raw-reading) for the full shape.
 	ComponentResourceTypes []string `protobuf:"bytes,12,rep,name=component_resource_types,json=componentResourceTypes,proto3" json:"component_resource_types,omitempty"`
 	// Per-component-resource-type, the `.Raw` keys a plugin MAY set when
@@ -889,7 +889,7 @@ type SchemaResponse struct {
 	// entry (vm-compose).
 	//
 	// Mechanism documented at
-	// forge/docs/design/2026-11-10/sc-components-platform/ §#19 "path
+	// the sc-components-platform design notes §#19 "path
 	// (b) side-channel ComponentRaw on `api.ResourceInput`". Why core
 	// can't just overlay the fields on the plugin's behalf: the typed
 	// input struct (`*aws.LambdaInput`, etc.) lives in the plugin's
@@ -1010,7 +1010,7 @@ type SchemaResponse struct {
 	// shape as Provision), so cloud SDK lookups are legal — SC core
 	// itself remains cloud-blind.
 	//
-	// Design: forge/docs/design/2026-11-15/plugin-preprovision-rpc/README.md.
+	// Design: the plugin-preprovision-rpc design notes.
 	//
 	// First adopter: sc-component-backup for the `deployTo: lambda`
 	// branch — looks up the AWS account's default VPC subnets + a
@@ -2646,7 +2646,7 @@ func (x *ComputeProcessResponse) GetTplExtensions() []*TemplateExtension {
 // SC core to Go-link-time-import every plugin's /api. The RPC moves the
 // conversion across the bus so plugins can introduce new template types
 // via a plugin release alone, with no SC CLI rebuild. See
-// forge/docs/design/2026-11-02/plugin-types-parse-time-registration/.
+// the plugin-types-parse-time-registration design notes.
 type ConvertStackConfigRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Header *RequestHeader         `protobuf:"bytes,1,opt,name=header,proto3" json:"header,omitempty"`
@@ -3584,11 +3584,11 @@ type ProvisionDomainForEndpointRequest struct {
 	// keep their init-bound behavior; v2026.11.82+ plugins read it to
 	// route the call to the correct zone (sc-plugin-cloudflare #19:
 	// zoneFor() + shallow-copy *provisioner). Live-caught 2026-11-17
-	// on forge provision 44157694221 where backup.simple-forge.com's
+	// on a parent provision where backup.simple-forge.com's
 	// Workers Route hit a wrong-zone 400 because the field was dropped
 	// over the plugin bus.
 	//
-	// See forge/docs/design/2026-11-17/component-parent-dns-wiring/.
+	// See the component-parent-dns-wiring design notes.
 	BaseZone      string `protobuf:"bytes,8,opt,name=base_zone,json=baseZone,proto3" json:"base_zone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3998,7 +3998,7 @@ type ProvisionRequest struct {
 	// that nil-deref on `params.ParentStack.X` SIGSEGV loudly; every
 	// template body that reads the field must nil-check and error with a
 	// sentence. See
-	// forge/docs/roadmap/items/sc-plugin-provisionrequest-missing-parent-info.md
+	// roadmap item sc-plugin-provisionrequest-missing-parent-info
 	// for the two-guardrails-ship-together framing.
 	ParentInfoJson []byte `protobuf:"bytes,11,opt,name=parent_info_json,json=parentInfoJson,proto3" json:"parent_info_json,omitempty"`
 	// Dependency outputs for a resource whose config implements
@@ -4026,7 +4026,7 @@ type ProvisionRequest struct {
 	// `params.ResourceOutputs[registryResource].Ref` as `*ArtifactRegistryOut`
 	// and erroring with `expected registry resource %q to be present in
 	// outputs`). See
-	// forge/docs/roadmap/items/sc-plugin-dependency-outputs-not-populated.md.
+	// roadmap item sc-plugin-dependency-outputs-not-populated.
 	DependencyOutputsJson []byte `protobuf:"bytes,12,opt,name=dependency_outputs_json,json=dependencyOutputsJson,proto3" json:"dependency_outputs_json,omitempty"`
 	// JSON of the component's EFFECTIVE `.Raw` map — the owning plugin's
 	// `SchemaResponse.component_defaults` with the operator's config
@@ -4062,8 +4062,8 @@ type ProvisionRequest struct {
 	// Older plugin binaries that pre-date this field see no change —
 	// the field is unset, decoders skip it, and the Provision RPC
 	// behaves as it did before slice 1a.1. Additive by construction;
-	// mechanism documented at forge/docs/design/2026-11-10/
-	// sc-components-platform/README.md §#19 + the generic
+	// mechanism documented in the sc-components-platform design
+	// notes §#19 + the generic
 	// `interface_assertion_against_plugin_owned_value_fails_in_prod`
 	// memory (cross-ref: why core can't overlay plugin-typed fields
 	// itself and must hand the raw map to the plugin).

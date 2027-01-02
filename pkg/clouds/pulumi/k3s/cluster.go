@@ -9,7 +9,7 @@
 // (`kubernetes-cloudrun`, the Caddy edge, the helm operators) work against it
 // unchanged.
 //
-// Design: forge/docs/design/2026-10-13/sc-russia-market-readiness/k3s-all-clouds.md,
+// Design: the sc-russia-market-readiness design notes, k3s-all-clouds,
 // roadmap item sc-k3s-cluster-resource (slice K.0).
 package k3s
 

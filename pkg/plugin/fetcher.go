@@ -273,7 +273,7 @@ func fileSHA256(path string) (string, error) {
 // #568 (phase 5 of sc-plugin-gcp extraction): two consecutive reruns of
 // TestScopeRegression_DamagedScopeFileFailsLintDeployAndReseal + Test_Provision
 // timed out inside this call. See
-// forge/docs/roadmap/items/sc-plugin-stack-outputs-latency-full-schema-load.md
+// roadmap item sc-plugin-stack-outputs-latency-full-schema-load
 // for the companion latency work (cache-aware load for read-only entries;
 // this fix is orthogonal — about the first-ever fetch, not repeat lookups).
 const downloadFileHTTPTimeout = 15 * time.Minute
