@@ -23,7 +23,8 @@ import (
 // call passed — an access key and a secret key among it. Redact therefore also
 // replaces the value of a key whose name says it is a credential, wherever the
 // message renders that pair. Every line the logger prints goes through here, so
-// this covers each printer at once rather than one caller at a time.
+// this covers each printer at once rather than one caller at a time. The
+// renderings a key name alone does not reach are in redact_credentials.go.
 var (
 	// A PEM or PGP private key of any kind (PKCS#8, RSA, EC, OpenSSH, encrypted),
 	// with real or escaped (\n, \\n) line breaks. A block cut off before its END
@@ -84,8 +85,9 @@ func Redact(s string) string {
 	s = privateKeyBlock.ReplaceAllString(s, "-----"+redacted+" PRIVATE KEY-----")
 	s = privateKeyTail.ReplaceAllString(s, redacted+" -----END PRIVATE KEY-----")
 	s = privateKeyID.ReplaceAllString(s, "${1}"+redacted)
-	s = credentialProtoField.ReplaceAllString(s, "${1}"+redacted)
-	s = credentialField.ReplaceAllString(s, "${1}"+redacted)
+	s = redactCredentials(s)
+	s = redactFieldValue(credentialProtoField, s)
+	s = redactFieldValue(credentialField, s)
 	s = awsAccessKeyID.ReplaceAllString(s, redacted)
 	return base64Run.ReplaceAllStringFunc(s, func(run string) string {
 		if holdsPrivateKey(run) {

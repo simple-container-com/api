@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) Simple Container
+
+package logger
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+// A secret scanner reads the source of a test as readily as the source of a
+// program, and the example credentials published by AWS are among the shapes it
+// knows. The values below are therefore built here rather than written down, so
+// there is nothing in this file for a scanner to find.
+func fakeSecret(n int) string {
+	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = alphabet[(i*7+3)%len(alphabet)]
+	}
+	return string(b)
+}
+
+// fakeAWSKeyID and fakeAWSSecretKey have the shape of an AWS key pair: an id
+// that is recognisable on its own, and a secret key that is only recognisable
+// by its length and its mix of characters.
+func fakeAWSKeyID() string     { return "AKIA" + strings.ToUpper(fakeSecret(16)) }
+func fakeAWSSecretKey() string { return fakeSecret(awsSecretKeyLen) }
+
+// The renderings the key-name rules do not reach. Each case is also redacted a
+// second time: the logger redacts every line it prints, and some callers redact
+// their own input first, so a replacement must survive being made twice.
+func TestRedactRemovesMoreCredentialFormats(t *testing.T) {
+	secret, token := fakeAWSSecretKey(), fakeSecret(32)
+	botToken := "1234567890:" + fakeSecret(35)
+	for name, tc := range map[string]struct{ text, want string }{
+		"Node.js object": {
+			`{ region: 'eu-central-1', secretKey: '` + secret + `', token: 'abcfake' }`,
+			`{ region: 'eu-central-1', secretKey: '[redacted]', token: '[redacted]' }`,
+		},
+		"both sides of a diff": {
+			"      ~ secretKey: \"" + secret + "\" => \"" + fakeSecret(40) + "\"\n      ~ region   : \"eu\" => \"us\"\n",
+			"      ~ secretKey: \"[redacted]\" => \"[redacted]\"\n      ~ region   : \"eu\" => \"us\"\n",
+		},
+		"a diff with colour tags": {
+			`~ password<{%reset%}>: <{%fg 1%}>"hunter2fake"<{%reset%}> => <{%fg 2%}>"hunter3fake"`,
+			`~ password<{%reset%}>: <{%fg 1%}>"[redacted]"<{%reset%}> => <{%fg 2%}>"[redacted]"`,
+		},
+		"a diff of a reference": {
+			`~ password: "[secret]" => "hunter2fake"`,
+			`~ password: "[secret]" => "[redacted]"`,
+		},
+		"a name/value list": {
+			`{"name":"DB_PASSWORD","value":"hunter2fake"},{"name":"STAGE","value":"prod"}`,
+			`{"name":"DB_PASSWORD","value":"[redacted]"},{"name":"STAGE","value":"prod"}`,
+		},
+		"a name/value list printed by Node.js": {
+			`[ { name: 'API_KEY', value: 'fake1' }, { name: 'STAGE', value: 'prod' } ]`,
+			`[ { name: 'API_KEY', value: '[redacted]' }, { name: 'STAGE', value: 'prod' } ]`,
+		},
+		"an Authorization header": {
+			"Authorization: Bearer " + token + "\nAccept: application/json",
+			"Authorization: Bearer [redacted]\nAccept: application/json",
+		},
+		"an Authorization header in JSON": {
+			`{"Authorization":"Bearer ` + token + `","Accept":"application/json"}`,
+			`{"Authorization":"Bearer [redacted]","Accept":"application/json"}`,
+		},
+		"a Telegram API URL": {
+			"POST https://api.telegram.org/bot" + botToken + "/sendMessage failed",
+			"POST https://api.telegram.org/bot1234567890:[redacted]/sendMessage failed",
+		},
+		"a bare Telegram bot token": {
+			"chat " + botToken + " unreachable",
+			"chat 1234567890:[redacted] unreachable",
+		},
+		"a password in a connection string": {
+			"uri: mongodb+srv://app:hunter2fake@db.example.com/app?retryWrites=true",
+			"uri: mongodb+srv://app:[redacted]@db.example.com/app?retryWrites=true",
+		},
+		"a password in a Postgres URL": {
+			"postgres://deployer:hunter2fake@db:5432/app",
+			"postgres://deployer:[redacted]@db:5432/app",
+		},
+		"a bare secret key": {
+			"resp: " + secret + ", region: eu-central-1",
+			"resp: [redacted], region: eu-central-1",
+		},
+		"a bare secret key after an escape": {
+			`resp:\n` + secret + `\nregion: eu`,
+			`resp:\n[redacted]\nregion: eu`,
+		},
+		"a credential in a query string": {
+			"GET /hook?chat_id=1&api_key=fake123&dry_run=true",
+			"GET /hook?chat_id=1&api_key=[redacted]&dry_run=true",
+		},
+		"a value holding an escaped quote": {
+			`{"password":"a\"b","user":"deployer"}`,
+			`{"password":"[redacted]","user":"deployer"}`,
+		},
+		"a value cut off by a truncated message": {
+			"password: \"hunter\nnext line",
+			"password: \"[redacted]\nnext line",
+		},
+		"a reference is not a secret": {
+			`password: "${secret:db-password}"`,
+			`password: "${secret:db-password}"`,
+		},
+		"an unquoted reference is not a secret": {
+			`~ password: ${secret:db-password} => ${secret:db-password-2}`,
+			`~ password: ${secret:db-password} => ${secret:db-password-2}`,
+		},
+		"a placeholder is not a secret": {
+			`~ apiKey: "[secret]" => "[secret]"`,
+			`~ apiKey: "[secret]" => "[secret]"`,
+		},
+	} {
+		if got := Redact(tc.text); got != tc.want {
+			t.Errorf("%s:\n got %s\nwant %s", name, got, tc.want)
+		}
+		if got := Redact(tc.want); got != tc.want {
+			t.Errorf("%s: a second pass changed it:\n%s", name, got)
+		}
+	}
+}
+
+// A provider's configuration is traced as JSON embedded in a message, so the
+// quotes around its values arrive escaped once per level of embedding.
+func TestRedactRemovesCredentialsAtEveryEscapingDepth(t *testing.T) {
+	keyID, secret := fakeAWSKeyID(), fakeAWSSecretKey()
+	text := `{"region":"eu-central-1","accessKey":"` + keyID + `","secretAccessKey":"` + secret + `"}`
+	for depth := 0; depth < 3; depth++ {
+		got := Redact(text)
+		if strings.Contains(got, keyID) || strings.Contains(got, secret) {
+			t.Errorf("depth %d: a credential survived:\n%s", depth, got)
+		}
+		if !strings.Contains(got, "eu-central-1") {
+			t.Errorf("depth %d: the rest of the configuration was lost:\n%s", depth, got)
+		}
+		escaped, err := json.Marshal(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text = string(escaped)
+	}
+}
+
+// What must not be mistaken for a credential. A log is read to find out what
+// happened, and a redaction in the wrong place costs exactly that.
+func TestRedactLeavesCredentialLookalikesAlone(t *testing.T) {
+	for _, text := range []string{
+		"commit 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+		"image app@sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+		"arn:aws:iam::aws:policy/service-role/AmazonEC2ContainerServiceforEC2Role",
+		`tokenUrl: "https://example.com/oauth/token"`,
+		"urn:pulumi:prod::app::random:index/randomPassword:RandomPassword::db-password",
+		"https://example.com:8443/health",
+		"git@github.com:simple-container-com/api.git",
+		`{"name":"STAGE","value":"prod"}`,
+		`+ password: "[secret]"`,
+		"Resources: 3 to update, 12 unchanged",
+	} {
+		if got := Redact(text); got != text {
+			t.Errorf("changed:\n%s\n->\n%s", text, got)
+		}
+	}
+}
+
+// Redacting the whole set at once, twice. The rules run one after another, so a
+// line that holds several credentials is where one rule can leave a value in a
+// shape the next one mangles.
+func TestRedactIsIdempotentOverEveryFormat(t *testing.T) {
+	keyID, secret, token := fakeAWSKeyID(), fakeAWSSecretKey(), fakeSecret(32)
+	lines := []string{
+		`{"accessKey":"` + keyID + `","secretAccessKey":"` + secret + `","region":"eu-central-1"}`,
+		`{ secretKey: '` + secret + `', region: 'eu-central-1' }`,
+		`      ~ secretKey: "` + secret + `" => "` + fakeSecret(40) + `"`,
+		`~ password<{%reset%}>: <{%fg 1%}>"hunter2fake"<{%reset%}> => <{%fg 2%}>"hunter3fake"`,
+		`{"name":"DB_PASSWORD","value":"hunter2fake"}`,
+		"Authorization: Bearer " + token,
+		"https://api.telegram.org/bot1234567890:" + fakeSecret(35) + "/sendMessage",
+		"mongodb+srv://app:hunter2fake@db.example.com/app",
+		"AWS_SECRET_ACCESS_KEY=" + secret + " AWS_REGION=eu-central-1",
+		"resp: " + keyID + "," + secret + ",eu-central-1",
+		`password: "${secret:db-password}"`,
+		"Resources: 3 to update, 12 unchanged",
+	}
+	combined := strings.Join(lines, "\n") + "\n"
+
+	once := Redact(combined)
+	for _, secret := range []string{keyID, secret, token, "hunter2fake", "hunter3fake"} {
+		if strings.Contains(once, secret) {
+			t.Errorf("a credential survived:\n%s", once)
+			break
+		}
+	}
+	if !strings.Contains(once, "eu-central-1") || !strings.Contains(once, "Resources: 3 to update") {
+		t.Errorf("the rest of the output was lost:\n%s", once)
+	}
+	if twice := Redact(once); twice != once {
+		t.Errorf("redacting twice changed the output:\n%s\n->\n%s", once, twice)
+	}
+}
