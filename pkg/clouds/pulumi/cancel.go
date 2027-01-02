@@ -50,7 +50,7 @@ func (p *pulumi) cancelStack(ctx context.Context, cfg *api.ConfigFile) error {
 	if err != nil {
 		return err
 	}
-	stackSource, err := p.prepareStackForOperations(ctx, s.Ref(), cfg, nil)
+	stackSource, err := p.prepareStackForReading(ctx, s.Ref(), cfg, nil)
 	if err != nil {
 		return err
 	}

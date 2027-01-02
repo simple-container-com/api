@@ -24,7 +24,7 @@ func (p *pulumi) previewStack(ctx context.Context, cfg *api.ConfigFile, stack ap
 	}
 	defer closePluginSessions() // see startPluginSession for why not in the RunFunc
 	p.logger.Info(ctx, "%s", color.GreenFmt("Previewing parent stack %q...", s.Ref().FullyQualifiedName().String()))
-	stackSource, err := p.prepareStackForOperations(ctx, s.Ref(), cfg, p.provisionProgram(stack, cfg))
+	stackSource, err := p.prepareStackForReading(ctx, s.Ref(), cfg, p.provisionProgram(stack, cfg))
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +54,7 @@ func (p *pulumi) previewChildStack(ctx context.Context, cfg *api.ConfigFile, sta
 	fullStackName := s.Ref().FullyQualifiedName().String()
 
 	program := p.deployStackProgram(stack, params.StackParams, parentStack, fullStackName)
-	stackSource, err := p.prepareStackForOperations(ctx, s.Ref(), cfg, program)
+	stackSource, err := p.prepareStackForReading(ctx, s.Ref(), cfg, program)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +119,7 @@ func (p *pulumi) OutputsStack(ctx context.Context, cfg *api.ConfigFile, stack ap
 		return nil, errors.Errorf("stack %q has no state — nothing to preview; has it been destroyed?", stack.Name)
 	}
 
-	stackSource, err := p.prepareStackForOperations(ctx, s.Ref(), cfg, nil)
+	stackSource, err := p.prepareStackForReading(ctx, s.Ref(), cfg, nil)
 	if err != nil {
 		return nil, err
 	}
