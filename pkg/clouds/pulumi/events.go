@@ -73,20 +73,40 @@ func (p *pulumi) contextActionName(ctx context.Context) string {
 	return lo.If(action == nil, "unknown").Else(fmt.Sprintf("%s", action))
 }
 
-// diagSeverityWarning is the engine's severity for a warning diagnostic
-// (diag.Warning in the pulumi SDK).
-const diagSeverityWarning = "warning"
+const (
+	// diagSeverityWarning is the engine's severity for a warning diagnostic
+	// (diag.Warning in the pulumi SDK).
+	diagSeverityWarning = "warning"
+	// diagSeverityDebug is the severity the engine and the language SDKs use to
+	// trace their own work (diag.Debug).
+	diagSeverityDebug = "debug"
+)
 
 // procDiagnosticEvent prints engine diagnostics. Warnings go out at WARN with
 // the resource URN and the whole message: a provider may report a failed
 // operation only as a warning (terraform-provider-yandex does so for a failed
 // serverless container revision deploy), and the update still succeeds, so
-// the warning is the only trace of the failure. Every other severity keeps
-// the INFO line, which also carries docker build/push progress.
+// the warning is the only trace of the failure.
+//
+// Debug diagnostics go out at DEBUG, so they print only when the operator asked
+// for verbose output. They are the SDKs tracing their own gRPC calls, and such a
+// message is built by interpolating the request or the reply — so it carries
+// whatever configuration the call passed, a provider's credentials among it.
+// The logger redacts a credential field it recognises, but a traced message is
+// whatever the SDK made of a protobuf value and need not keep a value next to
+// the name that identifies it, so the only dependable rule is not to print a
+// trace nobody asked for.
+//
+// Every other severity keeps the INFO line, which also carries docker
+// build/push progress.
 func (p *pulumi) procDiagnosticEvent(ctx context.Context, evt events.EngineEvent) {
 	d := evt.DiagnosticEvent
 	if d.Severity == diagSeverityWarning {
 		p.logger.Warn(ctx, "[%s][pulumi/warning] %s: %s", p.contextActionName(ctx), d.URN, strings.TrimRight(d.Message, "\n"))
+		return
+	}
+	if d.Severity == diagSeverityDebug {
+		p.logger.Debug(ctx, "[%s][pulumi/debug] %s: %s", p.contextActionName(ctx), d.URN, strings.TrimRight(d.Message, "\n"))
 		return
 	}
 	p.logger.Info(ctx, "[%s][pulumi/diagnostic] %s: %s", p.contextActionName(ctx), d.URN, d.Message)
