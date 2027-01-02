@@ -359,7 +359,7 @@ type dependingResource struct {
 //	  resourceDependencySet.addDeps() resource.go:873
 //	  (*Context).getOpts()            context.go:2778
 //
-// Live-caught 2026-10-29 on forge-conductor and forge-baas once in-tree mongodb
+// Live-caught 2026-10-29 on two fleet stacks once in-tree mongodb
 // was dropped (api #511) and `mongodb-atlas` became a plugin type.
 //
 // The Dependencies() assertion below is what reports a regression; the

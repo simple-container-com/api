@@ -14,8 +14,8 @@ import (
 )
 
 // TestPluginPreparedInput_ReflectWalkerCanSetEveryField locks in the
-// invariant that panicked forge-aigateway on isolated-stack run
-// 41469779418 (2026-11-02): pkg/provisioner/placeholders'
+// invariant that panicked an isolated-stack run on 2026-11-02:
+// pkg/provisioner/placeholders'
 // applyTemplatesRecursive walks the Config.Config struct via
 // reflection and calls reflect.Value.Set on every field. An
 // unexported field triggers "reflect.Value.Set using value obtained
@@ -41,7 +41,7 @@ func TestPluginPreparedInput_ReflectWalkerCanSetEveryField(t *testing.T) {
 	copyValue := copyPtr.Elem()
 	for i := 0; i < original.NumField(); i++ {
 		require.True(t, copyValue.Field(i).CanSet(),
-			"PluginPreparedInput field %q is unexported — placeholders.applyTemplatesRecursive would panic (regression of forge-aigateway isolated run 41469779418)",
+			"PluginPreparedInput field %q is unexported — placeholders.applyTemplatesRecursive would panic (regression of the 2026-11-02 isolated-stack run)",
 			original.Type().Field(i).Name)
 		copyValue.Field(i).Set(original.Field(i))
 	}
@@ -61,8 +61,8 @@ func TestPluginPreparedInput_ReflectWalkerCanSetEveryField(t *testing.T) {
 }
 
 // TestPluginPreparedInput_MarshalJSONUnwraps locks in the wire-shape
-// invariant that panicked forge-aigateway on isolated-stack run
-// 41483738313 (2026-11-02): SC core forwards the deploying stack's
+// invariant that panicked an isolated-stack run on 2026-11-02:
+// SC core forwards the deploying stack's
 // Config.Config across the Provision bus via
 // pkg/clouds/pulumi/plugin_sidecars.go's serializeConfigToInputs,
 // which calls json.Marshal. The plugin's Provision handler decodes
@@ -182,7 +182,7 @@ func TestConvertPluginOwnedTemplate_NonUnimplementedErrorBubbles(t *testing.T) {
 // aws-static-website), the error must point at the plugin pin, NOT
 // the generic "incompatible template type" that would misdirect the
 // operator to edit client.yaml. See
-// forge/docs/roadmap/items/sc-convertstackconfig-unimplemented-breaks-every-deploy.md.
+// roadmap item sc-convertstackconfig-unimplemented-breaks-every-deploy.
 func TestIncompatibleTemplateTypeError_PluginOwnedWithNoLegacy(t *testing.T) {
 	const typeName = "test-no-legacy-template"
 	RegisterPluginOwnedType(typeName, PluginOwnedKindResource, "test-plugin")

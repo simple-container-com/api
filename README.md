@@ -102,9 +102,9 @@ Everything else — Kubernetes, `k3s`, `vm` — is still built into `sc`.
 - **Bus protocol**: [pkg/plugin/README.md](pkg/plugin/README.md) and
   [pkg/plugin/proto/README.md](pkg/plugin/proto/README.md) — RPC surface,
   dispatch wiring, extraction checklist.
-- **Design**: [sc-plugin-architecture](https://github.com/simple-container-com/forge/tree/main/docs/design/2026-10-24/sc-plugin-architecture)
-  (full rationale + two-gRPC conversation shape).
-- **Trap catalogue**: [plugin-extraction-playbook](https://github.com/simple-container-com/forge/tree/main/docs/design/2026-11-01/plugin-extraction-playbook/)
+- **Design**: the plugin architecture design notes, internal to the Simple
+  Container team (full rationale + two-gRPC conversation shape).
+- **Trap catalogue**: the plugin extraction playbook
   — fifteen live-caught traps as of 2026-11-01, with fix patterns and §4
   lint-pass checks for the next extraction.
 
@@ -159,7 +159,7 @@ mid-provision.
 - **Author guide**: [docs/docs/guides/component-authoring.md](docs/docs/guides/component-authoring.md)
   — the plugin-side contract: Schema opt-ins, `component_defaults` and the
   `$$sc:` sentinel, the dispatch sequence, PreProvision, runtime constraints.
-- **Design**: [sc-components-platform](https://github.com/simple-container-com/forge/tree/main/docs/design/2026-11-10/sc-components-platform)
+- **Design**: the components platform design notes
   — rationale, the dispatch alternatives considered, and the slice map.
 
 ---

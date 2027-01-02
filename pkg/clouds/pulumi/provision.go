@@ -367,7 +367,7 @@ func (p *pulumi) getProvisionParams(ctx *sdk.Context, stack api.Stack, res api.R
 	// cross contexts). Skip initProvider; the plugin's Provision handler
 	// constructs the provider using SC-core's naming formula so the
 	// resulting Pulumi provider URN stays byte-identical to pre-split. See
-	// forge/docs/design/2026-10-24/sc-plugin-architecture/04 Addendum H.
+	// the sc-plugin-architecture design notes, 04 Addendum H.
 	var (
 		providerType string
 		provider     sdk.ProviderResource

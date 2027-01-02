@@ -80,7 +80,7 @@ func ToVmComposeConfig(tpl any, composeCfg compose.Config, stackCfg *api.StackCo
 // ToVmComposeSingleImageConfig converts a `vm-compose` template plus a `single-image`
 // client stack into the provisioning input.
 //
-// It exists because the first stack this path has to carry (forge-atrium) is
+// It exists because the first stack this path has to carry is
 // `single-image`, not `cloud-compose`. The projection is deliberate and total: a
 // synthetic StackConfigCompose with one service, so that everything downstream —
 // render, env file, Caddy site, blue-green — has exactly one shape to handle. Fields

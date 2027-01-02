@@ -31,7 +31,7 @@ import (
 // deploy went green, consumer Lambdas booted without their `uses:` env,
 // health checks passed, uploads failed. Live-caught on
 // agent-native-pdf-rendering run f4355798 (2026-11-02). See
-// forge/docs/roadmap/items/sc-plugin-aws-s3-compute-process-drops-env-silently.md.
+// roadmap item sc-plugin-aws-s3-compute-process-drops-env-silently.
 //
 // sc-plugin-mongodb had the correct capture + drain. The fix never
 // reached aws because capturingCollector was per-plugin and the Slice B/C
@@ -40,8 +40,8 @@ import (
 // identical defect — `ObjectStorageBucketComputeProcessor`
 // (plugin/internal/compute_proc.go:82) wraps every S3_* env mutation in
 // an ApplyT and the plugin's AddOutput is a no-op. Hasn't bitten only
-// because no stack currently declares `uses: [<yc-bucket>]`;
-// forge-atrium's S6 (YC Mongo + RU storage) is the trigger.
+// because no stack currently declares `uses: [<yc-bucket>]`; the
+// first YC Mongo + RU storage stack is the trigger.
 //
 // # How this type closes the failure mode
 //
@@ -65,8 +65,8 @@ import (
 // ProvisionRequest.compute_env_vars) AND ComputeProcess (writes OUTGOING
 // env vars from its own resources) in the same deploy must separate the
 // pools or confuse the two. See
-// forge/docs/design/2026-11-01/plugin-extraction-playbook/ trap 14 for
-// the forge-notifier incident that produced this split.
+// the plugin-extraction-playbook design notes trap 14 for
+// the fleet incident that produced this split.
 //
 // `NewProvisionCollector(req)` seeds the incoming pool from the request.
 // `RunComputeProcess` constructs an empty one BY DEFAULT — a plugin that

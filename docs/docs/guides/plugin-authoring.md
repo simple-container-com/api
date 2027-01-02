@@ -428,7 +428,7 @@ debug level.
 A composite plugin needs cloud resources another plugin owns —
 `sc-plugin-mongodb`'s PrivateLink needs an AWS SecurityGroup + VpcEndpoint;
 `sc-plugin-k3s` wants both AWS and GCP. Decision D8 of
-[`06-decisions.md`](https://github.com/simple-container-com/forge/blob/main/docs/design/2026-10-24/sc-plugin-architecture/06-decisions.md)
+the decisions log
 rejects a direct plugin-to-plugin connection and the Go-module-import
 alternative: **SC core brokers**, exposed via the SCCore callback RPC
 `PeerInvoke`.
@@ -480,9 +480,9 @@ to the operator-configured registrar (typically `cloudflare`).
     `ctx.Export(unique-key, urnOut)` inside the bridge method before
     returning, as a forcing function. Keys must be unique per
     (stack, resource/endpoint/rule) so stacks with multiple records
-    don't collide. Live-caught on forge-notifier run 41339900839; fixed
+    don't collide. Live-caught on a staging stack; fixed
     in `sc-plugin-aws v2026.11.01-e377550`. See
-    [playbook trap 15](https://github.com/simple-container-com/forge/blob/main/docs/design/2026-11-01/plugin-extraction-playbook/README.md).
+    playbook trap 15.
 
 **Rules of the road** (D8):
 - A composite plugin NEVER imports a peer plugin's SDK as a Go module.
@@ -494,7 +494,7 @@ to the operator-configured registrar (typically `cloudflare`).
 **References**:
 - [`api/pkg/plugin/peer.go`](https://github.com/simple-container-com/api/blob/main/pkg/plugin/peer.go) — plugin-side helper.
 - [`api/pkg/plugin/callback_server.go`](https://github.com/simple-container-com/api/blob/main/pkg/plugin/callback_server.go): core-side server (PeerInvoke and ResolveSecret; ResolveCredential is not implemented yet).
-- Design: [`03-architecture.md`](https://github.com/simple-container-com/forge/blob/main/docs/design/2026-10-24/sc-plugin-architecture/03-architecture.md) §9.
+- Design: the architecture notes §9.
 
 ### 3.4 Reading a secret at deploy time: ResolveSecret
 
@@ -646,9 +646,8 @@ Manually-pushed `v*` tags produce named releases for pinning or rollback.
 ## 6. The gotchas
 
 Each cost a round trip at least once. Keep them in mind as you author. The
-canonical trap-by-trap catalogue (fifteen entries as of 2026-11-01) lives at
-[forge/docs/design/2026-11-01/plugin-extraction-playbook/](https://github.com/simple-container-com/forge/tree/main/docs/design/2026-11-01/plugin-extraction-playbook/)
-— the subset below is the ones you will hit as an author rather than as the
+canonical trap-by-trap catalogue (fifteen entries as of 2026-11-01) lives in
+the plugin extraction playbook — the subset below is the ones you will hit as an author rather than as the
 operator picking up a bad release.
 
 ### 6.1 Zone-vs-baseDnsZone — the 2026-10-28 incident
@@ -720,10 +719,10 @@ cluster, _ := mongodbatlas.NewCluster(ctx,
 ctx.Export(toClusterIdExport(exportClusterName), cluster.ClusterId)
 ```
 
-Live-caught on forge-notifier run 41330569069 (2026-11-01) — the mongodb
+Live-caught on a staging stack on 2026-11-01 — the mongodb
 plugin coupled URN naming to the operator's custom cluster name and renaming
 the cluster deleted the CNAME and MONGO_PASSWORD secret. Fixed in
-`sc-plugin-mongodb v2026.11.01-c9f5514`. See [playbook trap 13](https://github.com/simple-container-com/forge/blob/main/docs/design/2026-11-01/plugin-extraction-playbook/README.md).
+`sc-plugin-mongodb v2026.11.01-c9f5514`. See playbook trap 13.
 
 ### 6.5 Collector helpers that distinguish incoming vs outgoing env vars
 
@@ -741,9 +740,9 @@ reads of that pool. The OUTGOING pool is what `AddEnvVariableIfNotExist` /
 `AddSecretEnvVariableIfNotExist` write into during ComputeProcess, and what
 `ToResponse()` ships back in `ComputeProcessResponse.EnvVars`.
 
-Live-caught on forge-notifier run 41336224941 (2026-11-01). Fixed in
+Live-caught on a staging stack on 2026-11-01. Fixed in
 `sc-plugin-aws v2026.11.01-91284ba`. See
-[playbook trap 14](https://github.com/simple-container-com/forge/blob/main/docs/design/2026-11-01/plugin-extraction-playbook/README.md).
+playbook trap 14.
 
 ### 6.6 `gci` section lists are per-repo
 

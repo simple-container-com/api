@@ -57,8 +57,8 @@ func logStreamConsumer(ctx context.Context, cli *scPlugin.Client, pluginName str
 
 // preEnginePluginBundle holds plugin subprocesses + their schemas loaded
 // BEFORE the Pulumi engine starts. Pre-engine phase of the two-phase plugin
-// lifecycle — see forge/docs/design/2026-10-24/sc-plugin-architecture/
-// 04-no-destroy-invariant.md Addendum C.
+// lifecycle — see the sc-plugin-architecture design notes,
+// 04-no-destroy-invariant Addendum C.
 //
 // What runs here:
 //   - Spawn each plugin binary via plugin.NewClient.
@@ -167,7 +167,7 @@ func (b *preEnginePluginBundle) Load(ctx context.Context, specs map[string]api.P
 // from login.go (not silently — the full load's correctness still gates
 // the Provision path).
 //
-// See forge/docs/roadmap/items/sc-plugin-stack-outputs-latency-full-schema-load.md.
+// See roadmap item sc-plugin-stack-outputs-latency-full-schema-load.
 func (b *preEnginePluginBundle) LoadForBackend(ctx context.Context, specs map[string]api.PluginSpec) error {
 	return b.loadForBackendWithCache(ctx, specs, scPlugin.DefaultCacheRoot)
 }
@@ -293,8 +293,8 @@ func (b *preEnginePluginBundle) RegisterSidecars() error {
 		// init state storage function for provider %q, skipping init"
 		// and loses the AWS_* env the sidecar would have exported — the
 		// Pulumi backend open then fails with "Invalid region: region
-		// was not a valid DNS name" (live-caught on forge-notifier
-		// staging redeploy, 2026-10-30, after sc-plugin-aws v1).
+		// was not a valid DNS name" (live-caught on a staging
+		// redeploy, 2026-10-30, after sc-plugin-aws v1).
 		for _, t := range schema.GetStateStoreTypes() {
 			typeToken := t
 			sidecar := b.makeStateStoreSidecar(cli, pluginName, typeToken)
@@ -403,7 +403,7 @@ func (b *preEnginePluginBundle) RegisterSidecars() error {
 		// (IsComponentResourceType). Pre-field binaries default to
 		// false — SC core never dials, same backward-compat shape as
 		// peer capabilities. See
-		// forge/docs/design/2026-11-15/plugin-preprovision-rpc/.
+		// the plugin-preprovision-rpc design notes.
 		if schema.GetSupportsPreProvision() {
 			pApi.RegisterPreProvisionSupport(pluginName)
 		}

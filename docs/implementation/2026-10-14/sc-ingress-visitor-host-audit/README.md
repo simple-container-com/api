@@ -38,8 +38,8 @@ tooling gap that a retry or a different probe would close; it is a property of t
 1. `X-Forwarded-Host` is a **request** header. It is observable only at the origin — in the
    response only if the origin chooses to echo or route on it.
 2. An org-wide code search for `X-Forwarded-Host` returns **four** hits, and only one is a
-   service that consumes it: `forge-conductor`'s
-   `internal/service/handlers/cloudsessions/handler.go`. The other three are the SC registrar
+   service that consumes it: one internal service's cloud-sessions
+   handler. The other three are the SC registrar
    codegen itself plus its Yandex test. Every other fleet service is one-hostname-per-stack and
    never reads the header — so no externally-reachable response varies with it.
 3. The single consumer is not externally observable either. It sits behind authentication

@@ -34,7 +34,7 @@ type DefaultsContext struct {
 	// Substituted for `${env}`.
 	Env string
 
-	// Stack (dispatch stack name, e.g. "forge-conductor--staging").
+	// Stack (dispatch stack name, e.g. "myservice--staging").
 	// Substituted for `${stack}`.
 	Stack string
 

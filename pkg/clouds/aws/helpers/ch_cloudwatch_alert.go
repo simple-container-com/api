@@ -32,8 +32,8 @@ type AlarmState struct {
 }
 
 type AlarmEvent struct {
-	AccountId string    `json:"accountId"` // 471112843480
-	AlarmArn  string    `json:"alarmArn"`  // arn:aws:cloudwatch:eu-central-1:471112843480:alarm:seeact-max-cpu-metric-alarm-a275ddf
+	AccountId string    `json:"accountId"` // 123456789012
+	AlarmArn  string    `json:"alarmArn"`  // arn:aws:cloudwatch:eu-central-1:123456789012:alarm:my-service-max-cpu-metric-alarm
 	AlarmData AlarmData `json:"alarmData"`
 	Region    string    `json:"region"` // eu-central-1
 }

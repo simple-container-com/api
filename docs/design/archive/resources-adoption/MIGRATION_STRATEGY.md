@@ -615,7 +615,7 @@ jobs:
 
 #### **3.1 Notification System Enhancement**
 Validate multi-channel notifications work with Simple Container:
-- Telegram integration with chat ID `-985701161`
+- Telegram integration with chat ID `-1001234567890`
 - Discord webhook notifications
 - Slack channel routing
 

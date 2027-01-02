@@ -204,7 +204,7 @@ func (c *PeerClient) ProvisionDomainForEndpoint(ctx context.Context, pluginName 
 //	payloadBytes, _ := json.Marshal(map[string]any{
 //	    "database":      "forge_app",
 //	    "roleName":      "readWrite",
-//	    "consumerStack": "forge-conductor--staging",
+//	    "consumerStack": "myservice--staging",
 //	})
 //	reply, err := peer.PluginInvoke(ctx, "mongodb", "mint-scoped-user", payloadBytes)
 //	// reply bytes: {"username": "...", "password": "...", "uri": "..."}

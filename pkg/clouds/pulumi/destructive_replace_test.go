@@ -91,7 +91,7 @@ func TestIsDestructiveReplace_OpCoverage(t *testing.T) {
 			want: false,
 		},
 		{
-			// forge-baas 2026-11-05: every deploy published a new ECS
+			// Live-caught 2026-11-05: every deploy published a new ECS
 			// task-definition revision; before this exemption the
 			// `OpReplace && Old.ID != ''` predicate flagged it as
 			// destruction and blocked the deploy.
@@ -223,7 +223,7 @@ func TestIsDestructiveReplace_OpCoverage(t *testing.T) {
 	}
 }
 
-// Reproduces the forge-notifier 2026-10-28 outage shape: an unchanged URN
+// Reproduces the 2026-10-28 DNS outage shape: an unchanged URN
 // with a changed zoneId forces replace, and the live record would be
 // destroyed. Pre-S4 the preview exited green on this; post-S4 the tracker
 // fires and the sentinel error names both the URN and the key.
@@ -377,7 +377,7 @@ func TestSafeToReplaceTypes_BuiltinBaseline(t *testing.T) {
 	// `pkg/api`'s test pins exact membership and the rule each entry sits
 	// under; this one is "at least", and names the entries whose absence
 	// would make a specific deploy start refusing again — the ECS task
-	// definition (forge-baas run 42077847984) and the two Kubernetes types
+	// definition (the 2026-11-05 live-caught deploy) and the two Kubernetes types
 	// whose content change IS a replace (every credential rotation).
 	want := map[string]bool{
 		"aws:ecs/taskDefinition:TaskDefinition": true,

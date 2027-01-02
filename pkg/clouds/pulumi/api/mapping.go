@@ -58,7 +58,7 @@ var (
 	// to run initProvider — plugin-managed types own their provider
 	// construction internally, in the plugin's own pulumi.Context, since a
 	// ProviderResource handle doesn't cross pctx boundaries. See
-	// forge/docs/design/2026-10-24/sc-plugin-architecture/04 Addendum H.
+	// the sc-plugin-architecture design notes, 04 Addendum H.
 	PluginResourceTypes = map[string]struct{}{}
 
 	// ComponentResourceTypes names every resource type a plugin has
@@ -79,7 +79,7 @@ var (
 	// types in production (see pkg/api/component_config.go header + the
 	// operator memory interface_assertion_against_plugin_owned_value_fails_in_prod).
 	//
-	// Design: forge/docs/design/2026-11-10/sc-components-platform/ §P1.
+	// Design: the sc-components-platform design notes §P1.
 	ComponentResourceTypes = map[string]struct{}{}
 
 	// ComponentAllowedOverrides records, per Component resource type, the

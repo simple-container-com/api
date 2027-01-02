@@ -26,7 +26,7 @@ import (
 // Project, DNS Record, databases, buckets) MUST NOT be replaced;
 // stateless/immutable-revision resources (ECS task definition, …)
 // are additive replaces. See
-// forge/docs/roadmap/items/sc-safe-to-replace-via-plugin-schema.md.
+// roadmap item sc-safe-to-replace-via-plugin-schema.
 
 // remoteCommandType is pulumi-command's SSH command resource — the
 // thing every vm / k3s provision is built out of.

@@ -156,7 +156,7 @@ func isDestructiveReplace(meta apitype.StepEventMetadata) bool {
 	// parent (FargateService) re-references the new id on the same
 	// deploy. The set is seeded by `pkg/api` and extended at parse time
 	// by each plugin's `scpluginv1.SchemaResponse.safe_to_replace_types`.
-	// Live-caught on forge-baas run 42077847984 the moment api
+	// Live-caught in the fleet the moment api
 	// 2026.11.19 landed in the fleet. See api.IsSafeToReplace for the
 	// inclusion rule.
 	if api.IsSafeToReplace(meta.Type) {
@@ -181,7 +181,7 @@ func isDestructiveReplace(meta apitype.StepEventMetadata) bool {
 	// A resource SC itself marked for retention is still physically
 	// present post-delete, but the state entry still gets rewritten and
 	// a replace still re-points the state at a NEW object — which is
-	// exactly the shape that lost the forge-notifier DNS record in the
+	// exactly the shape that lost a live DNS record in the
 	// 2026-10-28 outage (Cloudflare's provider sets RetainOnDelete on
 	// WorkersRoute by convention; the Record itself did not retain).
 	// The invariant is "SC does not silently re-point a resource that

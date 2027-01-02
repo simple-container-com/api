@@ -88,7 +88,7 @@ jobs:
       service: 'sample-app'
       env: 'staging'
       platform: 'nodejs'
-      telegram-notify-bot-chat: '-985701161'
+      telegram-notify-bot-chat: '-1001234567890'
     secrets:
       gcp-credentials-json: "${{ secrets.GCP_CREDENTIALS_STAGING_JSON }}"
       pat-github: "${{ secrets.TOKEN_FOR_SUB }}"

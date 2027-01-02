@@ -100,7 +100,7 @@ func TestValidateTlsRefusesAContradiction(t *testing.T) {
 
 // THE backwards-compatibility test. `useSSL` moved from a direct field into an inlined
 // embedded struct, and an inline embedding that silently stops parsing looks exactly
-// like an edge that was never configured — forge-baas and forge-atrium both set
+// like an edge that was never configured — stacks in the fleet still set
 // `useSSL` today, so this is the assertion that says the rename is safe.
 //
 // It goes through api.ConvertDescriptor because that (pkg/api/mapping.go:59) is how a

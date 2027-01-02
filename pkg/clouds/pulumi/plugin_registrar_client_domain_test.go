@@ -156,8 +156,8 @@ type staticStackInput struct {
 
 // stackConfigDomain must find the domain in both config shapes.
 //
-// The static arm is the one that broke forge-landing-ru-apex--staging on
-// 2026-11-09 (landing run 42609670242): the probe saw "", so
+// The static arm is the one that broke an apex-domain staging stack on
+// 2026-11-09: the probe saw "", so
 // provisionDomainRegistrar took its `domain == ""` early return, the plugin was
 // never sent ProvisionRegistrar, and sc-plugin-yandex refused the deploy with
 // `no yc-dns registrar initialised that serves "simple-forge.ru"` — against a
@@ -225,7 +225,7 @@ func TestStackConfigDomain_PrefersTheFlatSpelling(t *testing.T) {
 // template's descriptor does not carry the client config at all — it carries a
 // PluginPreparedInput, whose JSON is `{"input":…,"baseDnsZone":…,"uses":…}` with
 // no `stackConfig` key anywhere. So the probe was being handed the wrong object
-// and still returned "", and forge-landing-ru-apex--staging kept failing with
+// and still returned "", and an apex-domain staging stack kept failing with
 // `no yc-dns registrar initialised that serves "simple-forge.ru"` on a binary
 // that contained #587 (v2026.11.41 / 2d72edfa).
 func TestStackConfigDomain_FindsTheDomainOnAPluginPreparedInput(t *testing.T) {
