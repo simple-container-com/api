@@ -5,11 +5,14 @@ package cmd_provision
 
 import (
 	"fmt"
+	"io"
+	"os"
 
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 
 	"github.com/simple-container-com/api/pkg/api"
+	"github.com/simple-container-com/api/pkg/api/logger/color"
 	"github.com/simple-container-com/api/pkg/cmd/root_cmd"
 )
 
@@ -47,10 +50,12 @@ func NewProvisionCmd(rootCmd *root_cmd.RootCmd) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				fmt.Println("Summary:")
+				out := cmd.OutOrStdout()
+				PrintPreviewHeader(out)
 				for _, pRes := range res {
-					PrintPreview(pRes)
+					FprintPreview(out, pRes)
 				}
+				PrintPreviewFooter(out, "provision")
 				return nil
 			}
 			return pCmd.Root.Provisioner.Provision(cmd.Context(), pCmd.Params)
@@ -77,14 +82,48 @@ func RegisterProvisionFlags(cmd *cobra.Command, p *api.ProvisionParams) {
 	cmd.Flags().StringVarP(&p.Timeouts.DeployTimeout, "timeout", "T", p.Timeouts.DeployTimeout, "Timeout on deploy/provision operations (in Go's duration format, e.g. `20m`)")
 }
 
+// PreviewTitle heads every preview, and says in so many words that the run
+// changed nothing.
+//
+// A preview's output reads almost exactly like an apply's — same stack
+// headings, same operation counts — so a preview can be, and has been,
+// mistaken for a completed change, leaving the
+// real one was never run. The banner and the closing line make the difference
+// visible without reading the operation table.
+const PreviewTitle = "PREVIEW, nothing applied"
+
+// PrintPreviewHeader writes the preview banner. It is deliberately the first
+// thing printed, before any stack summary, so it survives a scrolled terminal
+// read from the top.
+func PrintPreviewHeader(out io.Writer) {
+	fmt.Fprintln(out, "================================")
+	fmt.Fprintln(out, color.YellowFmt(PreviewTitle))
+	fmt.Fprintln(out, "================================")
+	fmt.Fprintln(out, "Summary:")
+}
+
+// PrintPreviewFooter repeats the message under the summary, where a reader who
+// scrolled to the end of a long operation table actually is. verb names the
+// command to re-run ("provision", "deploy", "destroy").
+func PrintPreviewFooter(out io.Writer, verb string) {
+	fmt.Fprintln(out, color.YellowFmt("%s — re-run `sc %s` without --preview/-P to apply it", PreviewTitle, verb))
+}
+
+// PrintPreview writes one stack's preview to stdout. Kept for callers outside
+// a cobra command; anything holding a command should use FprintPreview with
+// cmd.OutOrStdout() so the output can be captured.
 func PrintPreview(pRes *api.PreviewResult) {
-	fmt.Println("=== Stack: " + pRes.StackName)
+	FprintPreview(os.Stdout, pRes)
+}
+
+func FprintPreview(out io.Writer, pRes *api.PreviewResult) {
+	fmt.Fprintln(out, "=== Stack: "+pRes.StackName)
 	for op, cnt := range pRes.Operations {
 		if unresolved := pRes.Unresolved[op]; unresolved > 0 {
-			fmt.Printf("    %s: %d (of which %d unconfirmed until apply)\n", op, cnt, unresolved)
+			fmt.Fprintf(out, "    %s: %d (of which %d unconfirmed until apply)\n", op, cnt, unresolved)
 			continue
 		}
-		fmt.Printf("    %s: %d\n", op, cnt)
+		fmt.Fprintf(out, "    %s: %d\n", op, cnt)
 	}
-	fmt.Println(pRes.Summary)
+	fmt.Fprintln(out, pRes.Summary)
 }
