@@ -32,6 +32,9 @@ func NewDisallowCmd(sCmd *secretsCmd) *cobra.Command {
 					return err
 				}
 			}
+			if err := secrets.ValidateRemovalTargets(cryptor.GetKnownPublicKeys(), args); err != nil {
+				return err
+			}
 			diff := secrets.WithDiffDisplay(diffDisplayFor(showDiff))
 			// Reveal secrets first to ensure we're working with the latest state
 			if err := cryptor.DecryptAll(forceDisallow, diff); err != nil {

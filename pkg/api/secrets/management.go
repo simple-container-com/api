@@ -98,9 +98,32 @@ func removalKeyID(pubKey string) string {
 // ValidatePublicKeyRemoval lets callers check a request before revealing files.
 // RemovePublicKey repeats the check under the write lock.
 func ValidatePublicKeyRemoval(currentKey, pubKey string) error {
-	if currentKey != "" && removalKeyID(currentKey) == removalKeyID(pubKey) {
+	if TrimPubKey(currentKey) == "" {
+		return errors.New("cannot remove a public key because the current public key is not configured")
+	}
+	if removalKeyID(currentKey) == removalKeyID(pubKey) {
 		return errors.New("cannot remove the key this command is running with. Re-encryption would add it back. " +
 			"Run the command with a different key that stays allowed")
+	}
+	return nil
+}
+
+// ValidateRemovalTargets checks that each argument identifies a distinct registry recipient.
+func ValidateRemovalTargets(knownKeys, args []string) error {
+	selected := make(map[string]bool, len(knownKeys))
+	for _, key := range knownKeys {
+		selected[removalKeyID(key)] = false
+	}
+	for _, arg := range args {
+		id := removalKeyID(arg)
+		seen, found := selected[id]
+		if !found {
+			return errors.Errorf("public key %q not found in secrets", arg)
+		}
+		if seen {
+			return errors.Errorf("duplicate public key %q", arg)
+		}
+		selected[id] = true
 	}
 	return nil
 }

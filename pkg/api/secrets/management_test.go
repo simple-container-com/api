@@ -289,6 +289,30 @@ func TestRemovePublicKey_RefusesCurrentKey(t *testing.T) {
 	}
 }
 
+func TestRemovePublicKey_RefusesCurrentEd25519Key(t *testing.T) {
+	RegisterTestingT(t)
+	_, key := ed25519KeyPair(t)
+	c := &cryptor{currentPublicKey: key + " current"}
+	c.secrets.Secrets = map[string]EncryptedSecrets{key: {}}
+
+	err := c.RemovePublicKey(key+" alias", true)
+	Expect(err).To(MatchError(ContainSubstring("different key that stays allowed")))
+	Expect(c.GetKnownPublicKeys()).To(ConsistOf(key))
+}
+
+func TestRemovePublicKey_RefusesUnconfiguredCurrentKey(t *testing.T) {
+	RegisterTestingT(t)
+	_, key := ed25519KeyPair(t)
+	for _, current := range []string{"", " \t\n"} {
+		c := &cryptor{currentPublicKey: current}
+		c.secrets.Secrets = map[string]EncryptedSecrets{key: {}}
+
+		err := c.RemovePublicKey(key, true)
+		Expect(err).To(MatchError(ContainSubstring("current public key is not configured")))
+		Expect(c.GetKnownPublicKeys()).To(ConsistOf(key))
+	}
+}
+
 func TestRemovePublicKey_RemovesOtherRecipient(t *testing.T) {
 	RegisterTestingT(t)
 	c, wd, writer, reader, cleanup := grantTestCryptor(t, "N")
