@@ -104,15 +104,6 @@ jobs:
           # version safe.
           sc-version: ${{ vars.FORGE_CI_SC_VERSION }}
           accept-preinstalled-welder: ${{ vars.FORGE_CI_WELDER_VERSION }}
-      - name: prepare secrets for build
-        run: |
-          cat << EOF > ./.sc/cfg.default.yaml
-          ${{ secrets.SC_CONFIG }}
-          EOF
-          cat << EOF > ./.sc/cfg.test.yaml
-          ${{ secrets.SC_CONFIG }}
-          EOF
-          sc secrets reveal
       - name: prepare sc tool (rebuild)
         shell: bash
         env:
@@ -586,6 +577,16 @@ jobs:
           || fromJSON('["blacksmith-8vcpu-ubuntu-2204"]') }}
     timeout-minutes: 60
     needs: [prepare, build-setup, build-platforms, test, build-docs]
+    # Scopes `secrets.SC_CONFIG` (read below) to a GitHub Environment, so the
+    # value is no longer readable as a repository secret by every job in every
+    # workflow. `docker-finalize` carries the same line; after this change they
+    # are the only two readers in this file.
+    #
+    # Safe for this workflow specifically: it triggers on `workflow_dispatch`
+    # and `push: branches: ['main']` only, and `prepare`'s first step hard-
+    # fails on a non-`main` ref, so an environment whose deployment-branch
+    # policy is limited to `main` blocks nothing that can legitimately run.
+    environment: release
     permissions:
       contents: read
       id-token: write       # OIDC token for keyless cosign + attest-build-provenance
@@ -1466,6 +1467,8 @@ jobs:
     runs-on: ${{ vars.FORGE_CI_RUNNER && fromJSON('["ubuntu-latest"]') || fromJSON('["blacksmith-8vcpu-ubuntu-2204"]') }}
     timeout-minutes: 60
     needs: [prepare, build-setup, build-platforms, test, build-docs, docker-build, publish-git-tag]
+    # Reads `secrets.SC_CONFIG`; see the note on `docker-build` above.
+    environment: release
     permissions:
       contents: write    # `scripts/create-github-release.sh` creates the GitHub Release
       id-token: write    # OIDC for keyless cosign sign-blob of sc.sh
