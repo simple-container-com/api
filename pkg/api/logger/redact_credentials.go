@@ -33,9 +33,10 @@ var (
 	// query string or on a command line is caught too. The value ends at the
 	// first character that separates one from the next.
 	assignedCredential = regexp.MustCompile(`(?i)(` + credentialWord + `=)[^\s"'\\&,;=)}\]$\[-][^\s"'\\&,;)}\]]*`)
-	// A Telegram bot token, in the URL it is used in and on its own. The bot id
-	// before the colon is kept: it names the bot, not the secret.
-	telegramBotURL   = regexp.MustCompile(`(api\.telegram\.org/bot[0-9]{5,16}:)[A-Za-z0-9_-]{20,}`)
+	// A Telegram bot token, in the URL it is used in and on its own. The host is
+	// anchored on its scheme so it cannot be part of a larger hostname, and the
+	// bot id before the colon is kept: it names the bot, not the secret.
+	telegramBotURL   = regexp.MustCompile(`(://api\.telegram\.org/bot[0-9]{5,16}:)[A-Za-z0-9_-]{20,}`)
 	telegramBotToken = regexp.MustCompile(`\b([0-9]{8,16}:)[A-Za-z0-9_-]{30,}\b`)
 	// The password in a connection string: scheme://user:password@host. A port
 	// and a path are not passwords, so neither `/` nor a further `:` may appear.
