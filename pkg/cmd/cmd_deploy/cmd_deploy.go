@@ -5,7 +5,6 @@ package cmd_deploy
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/spf13/cobra"
 
@@ -38,8 +37,10 @@ func NewDeployCmd(rootCmd *root_cmd.RootCmd) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				fmt.Println("Summary:")
-				cmd_provision.PrintPreview(res)
+				out := cmd.OutOrStdout()
+				cmd_provision.PrintPreviewHeader(out)
+				cmd_provision.FprintPreview(out, res)
+				cmd_provision.PrintPreviewFooter(out, "deploy")
 				return nil
 			}
 			err := pCmd.Root.Provisioner.Deploy(cmd.Context(), pCmd.Params)

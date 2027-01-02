@@ -12,6 +12,7 @@ import (
 
 	"github.com/simple-container-com/api/pkg/api"
 	"github.com/simple-container-com/api/pkg/api/logger/color"
+	"github.com/simple-container-com/api/pkg/cmd/cmd_provision"
 	"github.com/simple-container-com/api/pkg/cmd/root_cmd"
 	"github.com/simple-container-com/api/pkg/util"
 )
@@ -37,6 +38,13 @@ func NewDestroyCmd(rootCmd *root_cmd.RootCmd) *cobra.Command {
 		Short: "Destroys stacks defined in stacks directory",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			consoleWriter.Println("================================")
+			if preview {
+				// Destroy's preview prints the same resource list as the real
+				// thing, and the real thing is not recoverable — so say which
+				// one this was (incident 2027-01-01, postmortem item 7).
+				consoleWriter.Println(color.YellowFmt(cmd_provision.PreviewTitle))
+				consoleWriter.Println("================================")
+			}
 			// --yes / --non-interactive skip the Y/N confirmation entirely.
 			// Added for sc-cli-unattended-gaps (2026-10-24, Cloud.ru smoke
 			// teardown): piping nothing to the prompt used to exit 0 after
@@ -72,6 +80,7 @@ func NewDestroyCmd(rootCmd *root_cmd.RootCmd) *cobra.Command {
 				} else if rootCmd.IsCanceled.Load() {
 					err = pCmd.Root.Provisioner.Cancel(context.Background(), pCmd.Params.StackParams)
 				}
+				printDestroyPreviewFooter(cmd, preview, err)
 				return err
 			}
 			err := pCmd.Root.Provisioner.Destroy(cmd.Context(), pCmd.Params, preview)
@@ -80,6 +89,7 @@ func NewDestroyCmd(rootCmd *root_cmd.RootCmd) *cobra.Command {
 			} else if rootCmd.IsCanceled.Load() {
 				err = pCmd.Root.Provisioner.Cancel(context.Background(), pCmd.Params.StackParams)
 			}
+			printDestroyPreviewFooter(cmd, preview, err)
 			return err
 		},
 	}
@@ -95,4 +105,15 @@ func NewDestroyCmd(rootCmd *root_cmd.RootCmd) *cobra.Command {
 	// preserves standalone --help output for each.
 	cmd.Flags().BoolVar(&yes, "non-interactive", yes, "Alias for --yes: skip the confirmation prompt")
 	return cmd
+}
+
+// printDestroyPreviewFooter closes a destroy preview with the same wording the
+// other previews use, so "did that destroy anything?" is answered at the bottom
+// of the output as well as the top. Only printed when the preview succeeded —
+// a failed run has its own error to read.
+func printDestroyPreviewFooter(cmd *cobra.Command, preview bool, err error) {
+	if !preview || err != nil {
+		return
+	}
+	cmd_provision.PrintPreviewFooter(cmd.OutOrStdout(), "destroy")
 }
