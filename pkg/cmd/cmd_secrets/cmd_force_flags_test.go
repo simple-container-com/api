@@ -84,6 +84,7 @@ func TestPublicKeyCommandsRequireAtLeastOneKey(t *testing.T) {
 type recordingCryptor struct {
 	secrets.Cryptor
 
+	currentKey        string
 	decryptAllForce   []bool
 	decryptAllDisplay []secrets.DiffDisplay
 	added             []string
@@ -93,6 +94,8 @@ type recordingCryptor struct {
 	removedForce      []bool
 	removedDisplay    []secrets.DiffDisplay
 }
+
+func (c *recordingCryptor) PublicKey() string { return c.currentKey }
 
 // appliedDisplay resolves the options the command passed, the same way the
 // cryptor does: DiffOption is an exported func type, so a test can fold it.
@@ -131,6 +134,21 @@ type fakeProvisioner struct {
 }
 
 func (p *fakeProvisioner) Cryptor() secrets.Cryptor { return p.cryptor }
+
+func TestDisallowRefusesCurrentKeyBeforeReveal(t *testing.T) {
+	RegisterTestingT(t)
+	clearAgentEnv(t)
+	current := testEd25519PubKey(t)
+	cryptor := &recordingCryptor{currentKey: current + " current"}
+	sCmd := &secretsCmd{Root: &root_cmd.RootCmd{Provisioner: &fakeProvisioner{cryptor: cryptor}}}
+	cmd := NewDisallowCmd(sCmd)
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	cmd.SetArgs([]string{"--force", testEd25519PubKey(t), current + " alias"})
+
+	Expect(cmd.Execute()).To(MatchError(ContainSubstring("different key that stays allowed")))
+	Expect(cryptor.decryptAllForce).To(BeEmpty())
+	Expect(cryptor.removed).To(BeEmpty())
+}
 
 // TestPublicKeyCommandsActOnEveryKey pins the multi-key form the secrets guide
 // documents (`sc secrets allow "key1" "key2"`). Both commands used to read

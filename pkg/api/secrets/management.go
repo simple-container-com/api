@@ -85,15 +85,46 @@ func (c *cryptor) AddFile(filePath string, forceChanged bool) error {
 	return nil
 }
 
+func removalKeyID(pubKey string) string {
+	key := TrimPubKey(pubKey)
+	fp, err := FingerprintPublicKey(key)
+	if err != nil {
+		// An unparseable registry entry can still be removed by its stored name.
+		return "unparsed:" + key
+	}
+	return fp.Fingerprint
+}
+
+// ValidatePublicKeyRemoval lets callers check a request before revealing files.
+// RemovePublicKey repeats the check under the write lock.
+func ValidatePublicKeyRemoval(currentKey, pubKey string) error {
+	if currentKey != "" && removalKeyID(currentKey) == removalKeyID(pubKey) {
+		return errors.New("cannot remove the key this command is running with. Re-encryption would add it back. " +
+			"Run the command with a different key that stays allowed")
+	}
+	return nil
+}
+
 func (c *cryptor) RemovePublicKey(pubKey string, forceChanged bool, opts ...DiffOption) error {
 	defer c.withWriteLock()()
 
+	if err := ValidatePublicKeyRemoval(c.currentPublicKey, pubKey); err != nil {
+		return err
+	}
+
 	normalizedKey := TrimPubKey(pubKey)
-	if _, exists := c.secrets.Secrets[normalizedKey]; !exists {
+	target := removalKeyID(normalizedKey)
+	removed := false
+	for key := range c.secrets.Secrets {
+		if removalKeyID(key) == target {
+			delete(c.secrets.Secrets, key)
+			removed = true
+		}
+	}
+	if !removed {
 		return errors.Errorf("public key %q not found in secrets", normalizedKey)
 	}
 
-	delete(c.secrets.Secrets, normalizedKey)
 	err := c.encryptChanged(true, forceChanged, resolveDiffDisplay(opts...))
 	if err != nil {
 		return err

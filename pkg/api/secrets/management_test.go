@@ -12,6 +12,7 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/stretchr/testify/mock"
 
+	"github.com/simple-container-com/api/pkg/api"
 	"github.com/simple-container-com/api/pkg/api/secrets/ciphers"
 	"github.com/simple-container-com/api/pkg/api/tests/testutil"
 	"github.com/simple-container-com/api/pkg/util/test"
@@ -245,6 +246,71 @@ func TestDecryptAll_ErrorCases(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRemovePublicKey_RefusesCurrentKey(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		force bool
+	}{
+		{"exact key", false},
+		{"different spacing and comment with force", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			RegisterTestingT(t)
+			c, wd, writer, reader, cleanup := grantTestCryptor(t, "N")
+			defer cleanup()
+			other := anotherPubKey(t)
+			Expect(c.AddPublicKey(other, true)).To(Succeed())
+			divergeWorktree(t, wd, writer, reader)
+
+			read := func(name string) []byte {
+				t.Helper()
+				data, err := os.ReadFile(path.Join(wd, name))
+				Expect(err).NotTo(HaveOccurred())
+				return data
+			}
+			store := path.Join(api.ScConfigDirectory, EncryptedSecretFilesDataFileName)
+			const file = "stacks/common/secrets.yaml"
+			beforeStore, beforeFile := read(store), read(file)
+			key := c.PublicKey()
+			if tc.force {
+				key = "  " + strings.Replace(key, " ", "\t  ", 1) + " other comment\n"
+			}
+
+			err := c.RemovePublicKey(key, tc.force)
+			Expect(err).To(MatchError(ContainSubstring("different key that stays allowed")))
+			Expect(c.GetKnownPublicKeys()).To(ConsistOf(c.PublicKey(), other))
+			Expect(read(store)).To(Equal(beforeStore))
+			Expect(read(file)).To(Equal(beforeFile))
+			Expect(writer.String()).To(BeEmpty())
+			Expect(reader.calls).To(BeZero())
+		})
+	}
+}
+
+func TestRemovePublicKey_RemovesOtherRecipient(t *testing.T) {
+	RegisterTestingT(t)
+	c, wd, writer, reader, cleanup := grantTestCryptor(t, "N")
+	defer cleanup()
+	other := anotherPubKey(t)
+	Expect(c.AddPublicKey(other, true)).To(Succeed())
+	Expect(c.GetKnownPublicKeys()).To(ContainElement(other))
+	// A second entry with a comment would normalize back to the removed key
+	// when encryptChanged rebuilds the recipient map.
+	recipients := c.GetSecretFiles().Secrets
+	recipients[other+" old comment"] = recipients[other]
+	divergeWorktree(t, wd, writer, reader)
+
+	Expect(c.RemovePublicKey(other+" teammate", true)).To(Succeed())
+	Expect(c.ReadSecretFiles()).To(Succeed())
+	Expect(c.GetKnownPublicKeys()).To(ConsistOf(c.PublicKey()))
+	const file = "stacks/common/secrets.yaml"
+	want, err := os.ReadFile(path.Join(wd, file))
+	Expect(err).NotTo(HaveOccurred())
+	got, err := c.GetAndDecryptFileContent(file)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(got).To(Equal(want))
 }
 
 // TestRemovePublicKey_OutputAndBehavior tests that RemovePublicKey properly removes keys and shows output

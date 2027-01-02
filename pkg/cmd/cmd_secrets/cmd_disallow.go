@@ -25,15 +25,22 @@ func NewDisallowCmd(sCmd *secretsCmd) *cobra.Command {
 			if err := refuseInteractiveUnderAgent(cmd, "--force", forceDisallow); err != nil {
 				return err
 			}
+			cryptor := sCmd.Root.Provisioner.Cryptor()
+			// Check the whole request before revealing files or removing any keys.
+			for _, pubKey := range args {
+				if err := secrets.ValidatePublicKeyRemoval(cryptor.PublicKey(), pubKey); err != nil {
+					return err
+				}
+			}
 			diff := secrets.WithDiffDisplay(diffDisplayFor(showDiff))
 			// Reveal secrets first to ensure we're working with the latest state
-			if err := sCmd.Root.Provisioner.Cryptor().DecryptAll(forceDisallow, diff); err != nil {
+			if err := cryptor.DecryptAll(forceDisallow, diff); err != nil {
 				return err
 			}
 			// Several keys may be revoked in one go — the documented form. Each
 			// revocation re-encrypts the whole registry, so they cannot be batched.
 			for _, pubKey := range args {
-				if err := sCmd.Root.Provisioner.Cryptor().RemovePublicKey(pubKey, forceDisallow, diff); err != nil {
+				if err := cryptor.RemovePublicKey(pubKey, forceDisallow, diff); err != nil {
 					return err
 				}
 			}
