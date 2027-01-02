@@ -11,8 +11,8 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-// Regression anchor for the forge-conductor isolated verify failure on
-// api v2026.11.11 (run 41680853191): plugin "aws" InitStateStore("s3-bucket")
+// Regression anchor for the isolated-verify failure on api v2026.11.11:
+// plugin "aws" InitStateStore("s3-bucket")
 // received the raw string `${auth:aws}` instead of a resolved JSON
 // credentials blob, because json.Marshal(*PluginFieldConfig) only emitted
 // the four typed slots (type/url/credentials/projectId/provision) and

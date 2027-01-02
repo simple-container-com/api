@@ -6,7 +6,7 @@
 // (pkg/clouds/vm), one driver per cloud, and everything above the driver — the SSH
 // connection, readiness, cloud-init, compose, k3s — written exactly once.
 //
-// Design: forge/docs/design/2026-10-13/sc-russia-market-readiness/vm-matrix.md (D9).
+// Design: the sc-russia-market-readiness design notes, vm-matrix (D9).
 package vm
 
 import (

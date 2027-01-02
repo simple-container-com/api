@@ -28,7 +28,7 @@ import (
 //     before its outputs resolve lets pctx.Close() tear the engine connection down
 //     mid-registration. The request vanishes: no resource, no error, and a deploy
 //     that hangs. See Addendum H of
-//     forge/docs/design/2026-10-24/sc-plugin-architecture/04-no-destroy-invariant.md.
+//     the sc-plugin-architecture design notes, 04-no-destroy-invariant.
 
 // PulumiContext opens a pulumi.Context against the monitor address core put in the
 // request header, and returns a close function the handler must defer.

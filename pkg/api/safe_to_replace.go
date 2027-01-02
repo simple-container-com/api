@@ -52,8 +52,8 @@ import (
 //
 //  1. Built-in entries added here at init() time — one canonical
 //     entry: `aws:ecs/taskDefinition:TaskDefinition`, the type that
-//     catalysed the allowlist on 2026-11-05 (forge-baas run
-//     42077847984).
+//     catalysed the allowlist on 2026-11-05, live-caught in the
+//     fleet.
 //
 //  2. Plugin advertisements via `scpluginv1.SchemaResponse.
 //     safe_to_replace_types`, merged by `pkg/stackread.
@@ -63,7 +63,7 @@ import (
 //     plugin instead of forcing an api release per new revision-
 //     based type.
 //
-// See forge/docs/roadmap/items/sc-safe-to-replace-via-plugin-schema.md
+// See roadmap item sc-safe-to-replace-via-plugin-schema
 // for the design + the full inclusion rule. Guarded by a mutex: a
 // concurrent parse of multiple stacks could otherwise race on a
 // slice-backed map write.
@@ -78,7 +78,7 @@ var (
 		// FargateService's taskDefinition ARN output is re-wired
 		// automatically on the same deploy. Not destruction.
 		//
-		// Live-caught on forge-baas run 42077847984 the moment api
+		// Live-caught in the fleet the moment api
 		// 2026.11.19 landed in the fleet. Fixed in api #556.
 		//
 		// Kept as a built-in rather than deferred to sc-plugin-aws's
@@ -150,7 +150,7 @@ var (
 	// #18 (released v2026.11.17-671c5b9) carries the WorkersRoute claim.
 	// Both ride the api #633 wire (v2026.11.77) that made rule-2
 	// plugin-registerable. See
-	// forge/docs/roadmap/items/sc-plugin-registerable-config-regenerated-types.md.
+	// roadmap item sc-plugin-registerable-config-regenerated-types.
 	//
 	// The three entries that remain are SC-core-managed types with no
 	// plugin owner — the k8s driver is in-tree, so there is nowhere to
@@ -244,7 +244,7 @@ func RegisterSafeToReplaceType(resourceType string) {
 // here is asserting that SC's writes to that type are the sole
 // source of its content; the plugin's CONTRIBUTING MUST require a
 // doc-grounded rationale in the PR for each new entry. See
-// forge/docs/roadmap/items/sc-plugin-registerable-config-regenerated-types.md.
+// roadmap item sc-plugin-registerable-config-regenerated-types.
 func RegisterConfigRegeneratedType(resourceType string) {
 	if resourceType == "" {
 		return

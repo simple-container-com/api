@@ -7,16 +7,14 @@ plumbing, and the handler scaffolding (`runtime.NewContext`, `runtime.Settle`,
 `runtime.HarvestExports`, `runtime.ResourceInputForComputeProcess`,
 `runtime.DecodeInputs`). Together with the dispatch wiring in
 `pkg/clouds/pulumi/plugin_dispatch.go` + `plugin_preengine.go` + `plugin_sidecars.go`,
-this is the base layer of the
-[`sc-plugin-architecture`](https://github.com/simple-container-com/forge/tree/main/docs/design/2026-10-24/sc-plugin-architecture)
-design.
+this is the base layer of the plugin architecture design.
 
-Read the design doc first — this README assumes you have the architecture context,
-especially §3 "The two gRPC conversations" and Addendum C "state-storage and
-secrets-provider as plugins". For the **trap catalogue** collected across the
-five-plugin extraction wave, read
-[forge/docs/design/2026-11-01/plugin-extraction-playbook/](https://github.com/simple-container-com/forge/tree/main/docs/design/2026-11-01/plugin-extraction-playbook/)
-before you start extracting a new one.
+Read the design notes first — they are internal to the Simple Container team
+and not part of this repo. This README assumes you have the architecture
+context, especially §3 "The two gRPC conversations" and Addendum C
+"state-storage and secrets-provider as plugins". For the **trap catalogue**
+collected across the five-plugin extraction wave, read the plugin extraction
+playbook before you start extracting a new one.
 
 ## Package shape
 
@@ -182,22 +180,21 @@ resources:
 
 The point of all of this is to let a driver live in its own repo. Five drivers
 have come out this way so far (cloudflare, yandex, cloudru, mongodb, aws); the
-next milestone is gcp. The playbook at
-[forge/docs/design/2026-11-01/plugin-extraction-playbook/](https://github.com/simple-container-com/forge/tree/main/docs/design/2026-11-01/plugin-extraction-playbook/)
-is the canonical trap-by-trap guide — read it alongside this checklist.
+next milestone is gcp. The plugin extraction playbook is the canonical
+trap-by-trap guide — read it alongside this checklist.
 
 Steps:
 
 - [ ] **Decide the plugin's advertised type names.** Add `:` in each (required by
       the config-tier fall-through). Keep the type strings byte-identical to what
       the current in-tree driver passes to Pulumi RegisterResource — see
-      [04-no-destroy-invariant.md §1.2](https://github.com/simple-container-com/forge/blob/main/docs/design/2026-10-24/sc-plugin-architecture/04-no-destroy-invariant.md#12-the-urn-changes--type-parent-chain-or-name-differs).
+      the non-destroy invariant §1.2, "the URN changes if type, parent chain or name differs".
       For existing drivers (migration path), use the explicit-provider mechanism
       from 04 §3 to keep provider URNs byte-identical.
 - [ ] **Create a new repo** named `simple-container-com/sc-plugin-<cloud>`.
       Nested-module layout: `/api` (config structs, no Pulumi SDK) + `/plugin`
       (the binary — may vendor whatever typed Pulumi SDKs the driver needs).
-      Pattern per [03 §2.2](https://github.com/simple-container-com/forge/blob/main/docs/design/2026-10-24/sc-plugin-architecture/03-architecture.md).
+      Pattern per the architecture notes §2.2.
 - [ ] **Author the plugin.** Implement `Schema` + whatever RPCs match your advertised
       types. For resource plugins, Provision dials MonitorAddress and calls
       RegisterResource with the exact type token Pulumi expects
@@ -217,14 +214,14 @@ Steps:
       Preserve resource names and parent chains byte-identically.
 - [ ] **Preserve the config-tier schema.** Lift `pkg/clouds/<cloud>/` structs into
       the plugin repo's `/api` module. SC core imports those for `cmd/schema-gen`
-      per [D3](https://github.com/simple-container-com/forge/blob/main/docs/design/2026-10-24/sc-plugin-architecture/06-decisions.md#d3).
+      per decision D3.
 - [ ] **Add a URN-contract test** in the plugin's own repo, mirroring
       `pkg/clouds/pulumi/cloudflare/urn_contract_test.go` (PR #479's seed) —
       asserts resource/provider names match a documented pattern. One failed
       byte-match blocks the plugin's release.
 - [ ] **Add fixture-based migration test** — a scratch stack deployed by pre-split
       sc, then `pulumi preview --expect-no-changes` with the plugin-era sc.
-      Required gate per [04 §4](https://github.com/simple-container-com/forge/blob/main/docs/design/2026-10-24/sc-plugin-architecture/04-no-destroy-invariant.md#4-the-acceptance-gate--a-conformance-test-not-a-hope).
+      Required gate per the non-destroy invariant §4, "the acceptance gate is a conformance test, not a hope".
 - [ ] **Cut v1.0.0** — GitHub release with signed binary + sha256sums.txt.
 - [ ] **Update SC core** — remove `_ "github.com/simple-container-com/api/pkg/clouds/pulumi/<cloud>"`
       blank import from `pkg/clouds/pulumi/init.go`; delete the subtree; update
@@ -232,7 +229,7 @@ Steps:
 
 For composite drivers (kubernetes, k3s, mongodb that compose other clouds), add:
 - [ ] **PeerInvoke RPC** (proto wiring pending — composite plugin asks SC core to
-      invoke on another plugin, per [D8](https://github.com/simple-container-com/forge/blob/main/docs/design/2026-10-24/sc-plugin-architecture/06-decisions.md#d8)).
+      invoke on another plugin, per decision D8).
 
 ## Shipped surfaces (what the shipped plugins actually use)
 
@@ -295,7 +292,7 @@ got `Version: ""` — and sc-plugin-aws's image build does
 `lo.If(deployParams.Version != "", …).Else("latest")`, so **every
 plugin-deployed image was built with `VERSION=latest`.** Any Dockerfile
 doing `-ldflags "-X main.version=${VERSION}"` baked the literal string
-"latest" into its binary. Live-caught 2026-11-19 on forge-storage, whose
+"latest" into its binary. Live-caught 2026-11-19 on a deployed service, whose
 `/healthz` reported version "latest" while the same run's log printed
 `Deploy version: 2026.11.19-fecb8f8`. If you are writing a template
 plugin, read the version from the header — not from the env, and not

@@ -133,10 +133,10 @@ func (p *pulumi) login(ctx context.Context, cfg *api.ConfigFile, stack api.Stack
 		// in-tree typed decoders implement StorageUrl() (e.g. aws
 		// AccountConfig returns `s3://<bucketName>`), but
 		// *api.PluginFieldConfig (the post-A3 opaque wrapper) only
-		// surfaces an operator-declared `url:` key — which forge-infra
-		// style configs don't declare because the PLUGIN builds the URL
+		// surfaces an operator-declared `url:` key — which some
+		// configs don't declare because the PLUGIN builds the URL
 		// from `bucketName:` at InitStateStore time. Live-caught on
-		// forge-runtime isolated verify run 41732187684 (2026-11-03):
+		// an isolated verify run (2026-11-03):
 		// state-store init succeeded (plugin logged
 		// `initialised state-store type "s3-bucket" at "s3://..."`) but
 		// diy.Login then got the empty StorageUrl() and errored with

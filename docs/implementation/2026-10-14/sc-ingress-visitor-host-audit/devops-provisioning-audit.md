@@ -178,10 +178,10 @@ GET /client/v4/accounts/{account_id}/workers/scripts/{script_name}
 Fourteen calls closes this deterministically. One call against `vpr` closes the only domain the
 provisioning evidence cannot vouch for.
 
-## Ready-to-apply roadmap edit (cross-repo — `simple-container-com/forge`)
+## Ready-to-apply roadmap edit (cross-repo — the internal roadmap repo)
 
-AC3's file is `docs/roadmap/items/sc-ingress-drops-visitor-host.md` in **`simple-container-com/forge`**,
-not this repo. Not pushed from here, per the cross-repo guard. Apply verbatim:
+AC3's file is the `sc-ingress-drops-visitor-host` roadmap item, which lives in the internal
+roadmap repo, not this one. Not pushed from here, per the cross-repo guard. Apply verbatim:
 
 Front matter — keep `status: in-progress`, and add:
 

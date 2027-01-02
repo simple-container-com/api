@@ -28,7 +28,7 @@ import (
 // pre-step here, the existing plugin RPC + output harvest in the
 // sidecar's longstanding tests.
 //
-// Design: forge/docs/design/2026-11-10/sc-components-platform/README.md §P1.
+// Design: the sc-components-platform design notes §P1.
 func TestComponentTemplateDispatch_PassThrough(t *testing.T) {
 	RegisterTestingT(t)
 

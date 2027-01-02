@@ -28,7 +28,7 @@ import (
 //     read it. That is what made `kubernetes-caddy` unable to reference a
 //     `k3s-cluster`'s kubeconfig: the cluster depends on its vm resource, so its
 //     own output never reached the map a sibling reads
-//     (forge/docs/roadmap/items/sc-k3s-caddy-needs-literal-kubeconfig.md).
+//     (roadmap item sc-k3s-caddy-needs-literal-kubeconfig).
 //
 // Kahn's algorithm over a stable, sorted ready set: the order is a pure function
 // of the config, so an unchanged server.yaml produces the same order on every

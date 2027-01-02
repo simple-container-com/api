@@ -75,7 +75,7 @@ type ComponentValidator interface {
 // descriptor are collected and surfaced in one error message rather than
 // one-by-one.
 //
-// Design: forge/docs/design/2026-11-10/sc-components-platform/README.md §P1.
+// Design: the sc-components-platform design notes §P1.
 func ValidateComponentConfigs(descriptor *ServerDescriptor, v ComponentValidator) error {
 	if descriptor == nil || v == nil {
 		return nil

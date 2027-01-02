@@ -24,7 +24,7 @@ func (p *pulumi) CancelStack(ctx context.Context, cfg *api.ConfigFile, stack api
 	// Cache-aware: only plugins whose cached schema advertises state-store or
 	// secrets-provider types contribute to backend open. See the same comment
 	// on OutputsStack (preview.go) and
-	// forge/docs/roadmap/items/sc-plugin-stack-outputs-latency-full-schema-load.md.
+	// roadmap item sc-plugin-stack-outputs-latency-full-schema-load.
 	if err := p.loadPreEnginePluginsForBackend(ctx, stack); err != nil {
 		return errors.Wrap(err, "pre-engine plugin load")
 	}

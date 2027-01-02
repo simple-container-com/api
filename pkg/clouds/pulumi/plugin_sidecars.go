@@ -103,7 +103,7 @@ func (b *preEnginePluginBundle) makeResourceSidecar(cli *scPlugin.Client, plugin
 		// core dispatches that template's own ProvisionFunc here, THEN falls
 		// through so the plugin's Provision RPC runs and sees the dispatched
 		// service URL on its dependency outputs. See
-		// forge/docs/design/2026-11-10/sc-components-platform/README.md §P1.
+		// the sc-components-platform design notes §P1.
 		//
 		// Dispatch is set-membership on a Schema-advertised string, NOT a
 		// Go-interface assertion on the config value — the production sc
@@ -121,7 +121,7 @@ func (b *preEnginePluginBundle) makeResourceSidecar(cli *scPlugin.Client, plugin
 			// collector so a `${resource:<name>.<key>}` in the merged
 			// env map resolves at ResolvePlaceholders time (deploy.go:202
 			// + the idempotent re-pass below). See
-			// forge/docs/design/2026-11-15/plugin-preprovision-rpc/.
+			// the plugin-preprovision-rpc design notes.
 			if pApi.PluginSupportsPreProvision(pluginName) {
 				if err := b.invokePreProvision(ctx, cli, pluginName, typeToken, input, params); err != nil {
 					return nil, errors.Wrapf(err, "component %q (%s): PreProvision", input.Descriptor.Name, input.Descriptor.Type)
@@ -156,8 +156,8 @@ func (b *preEnginePluginBundle) makeResourceSidecar(cli *scPlugin.Client, plugin
 			return nil, err
 		}
 		// Use the api.Stack argument's Name (the childStack name — e.g.
-		// "forge-notifier--staging") rather than input.StackParams.StackName
-		// (the CLI --stack value — e.g. "forge-notifier"). In-tree drivers
+		// "myservice--staging") rather than input.StackParams.StackName
+		// (the CLI --stack value — e.g. "myservice"). In-tree drivers
 		// receive stack.Name = "<project>--<env>" (via toChildStack +
 		// StackNameInEnv in pkg/clouds/pulumi/provisioner.go). An in-plugin
 		// resource that names itself off stack.Name — ECR repo, Lambda
@@ -242,7 +242,7 @@ func (b *preEnginePluginBundle) makeResourceSidecar(cli *scPlugin.Client, plugin
 		// `runtime.ParentInfoFromProvisionRequest`. Older plugins ignore
 		// the field; templates that nil-deref without a guard SIGSEGV
 		// loudly per the two-guardrails framing in
-		// forge/docs/roadmap/items/sc-plugin-provisionrequest-missing-parent-info.md.
+		// roadmap item sc-plugin-provisionrequest-missing-parent-info.
 		if params.ParentStack != nil {
 			b, err := json.Marshal(params.ParentStack)
 			if err != nil {
@@ -346,11 +346,12 @@ func (b *preEnginePluginBundle) makeResourceSidecar(cli *scPlugin.Client, plugin
 		// end of this update, exactly like the in-tree code did pre-split.
 		//
 		// Live-caught 2026-10-31 after the mongodb cascade recovery:
-		// `/forge/infra` had 6 output keys, all templates — no plugin
-		// resource exports at all (aws forge-storage bucket exports were
-		// also missing; they just hadn't bitten because pre-split cached
-		// outputs still carried them for existing consumers). Two-peaks's
-		// first `uses: [mongodb]` deploy after the adopt caught it clean.
+		// a parent stack had 6 output keys, all templates — no plugin
+		// resource exports at all (the aws bucket exports were also
+		// missing; they just hadn't bitten because pre-split cached
+		// outputs still carried them for existing consumers). The next
+		// client stack's first `uses: [mongodb]` deploy after the adopt
+		// caught it clean.
 		//
 		// Older plugins that don't populate Outputs just send an empty
 		// map; this loop is a no-op for them. New plugins pick up the
@@ -531,7 +532,7 @@ func stackConfigDomain(cfg any) string {
 	// for the placeholders reflect walker — and it is already how
 	// OverriddenBaseZone / Uses / DependsOnResources are consumed.
 	//
-	// This is the arm that fixes forge-landing-ru-apex--staging. A plugin-owned
+	// This is the arm that fixes the apex-domain staging stack. A plugin-owned
 	// template's descriptor carries a PluginPreparedInput, never the client's
 	// `{"stackConfig":{…}}`, so the JSON arms below were being handed the wrong
 	// object and returned "" — leaving provisionDomainRegistrar on its early
@@ -557,8 +558,8 @@ func stackConfigDomain(cfg any) string {
 	// NESTED under a capital `Site`, while a compose or single-image config
 	// carries it flat. Only yaml.v3 honours the tag and flattens it.
 	//
-	// Live-caught 2026-11-09 (forge-landing-ru-apex--staging, landing run
-	// 42609670242): this probe returned "" for a `yc-static-website`, so
+	// Live-caught 2026-11-09 on an apex-domain staging stack: this probe
+	// returned "" for a `yc-static-website`, so
 	// provisionDomainRegistrar took its `domain == ""` early return, the
 	// plugin never received ProvisionRegistrar, and the yandex plugin
 	// refused with `no yc-dns registrar initialised that serves
@@ -570,7 +571,7 @@ func stackConfigDomain(cfg any) string {
 	//
 	// The `Site` arm becomes dead the day that field is embedded or named on
 	// both tags — see
-	// forge/docs/roadmap/items/plugin-bus-json-yaml-inline-tag-asymmetry.md,
+	// roadmap item plugin-bus-json-yaml-inline-tag-asymmetry,
 	// which proposes rejecting the tag outright. Delete it then; until then
 	// it is the difference between a landing that deploys and one that does
 	// not.
@@ -581,7 +582,7 @@ func stackConfigDomain(cfg any) string {
 		// plugin's own Input cannot be read for this. There is no
 		// `stackConfig` key anywhere in that object, which is why the two
 		// arms below never matched for a `yc-static-website` and
-		// forge-landing-ru-apex--staging kept being refused its registrar.
+		// the apex-domain staging stack kept being refused its registrar.
 		Domain      string `json:"domain"`
 		StackConfig struct {
 			// Flat: compose and single-image client configs.
@@ -709,9 +710,9 @@ func (b *preEnginePluginBundle) makeComputeProcessorSidecar(cli *scPlugin.Client
 		if err != nil {
 			return nil, err
 		}
-		// Pass the child stack name (`forge-notifier--staging`), not
+		// Pass the child stack name (`myservice--staging`), not
 		// `input.StackParams.StackName` (the CLI --stack value — e.g.
-		// `forge-notifier`). The in-tree ComputeProcessor + its initProvider
+		// `myservice`). The in-tree ComputeProcessor + its initProvider
 		// baked `stack.Name` into every resource and the provider URN; a plugin
 		// that reads the parent name instead produces a byte-different URN and
 		// Pulumi plans a destroy of the live mongodb provider +
@@ -1485,8 +1486,8 @@ func (r *pluginRegistrar) ProvisionDomainForEndpoint(ctx *sdk.Context, stack api
 			// when the Component ingress path derived a baseZone from the
 			// hostname (wireComponentDomain). Dropping this field
 			// (pre-field api binary) is what let the Workers Route for
-			// backup.simple-forge.com land on simple-container.com on forge
-			// provision 44157694221.
+			// backup.simple-forge.com land on simple-container.com on a
+			// parent provision.
 			BaseZone: endpoint.BaseZone,
 		})
 		if err != nil {
@@ -1558,11 +1559,11 @@ const componentDNSWiredKey = "_dns_wired"
 //     stills sees an unset-ingress'd config with a non-empty endpoint
 //     and its own code is wired to attempt DNS, that is a nil-deref
 //     waiting to happen — see sc-plugin-aws aws_lambda.go:548, the
-//     crash that drove this convention in forge-smoke-tier4 preview run
-//     44114692253 on 2026-11-17.
+//     crash that drove this convention in a smoke-stack provision
+//     preview on 2026-11-17.
 //
 // Design + options + rejection notes:
-// forge/docs/design/2026-11-17/component-parent-dns-wiring/README.md.
+// the component-parent-dns-wiring design notes.
 const ComponentEndpointURLKey = "_endpoint_url"
 
 // Component template merge registry moved to pulumi/api/mapping.go so
@@ -1683,7 +1684,7 @@ func (b *preEnginePluginBundle) dispatchComponentTemplate(
 	// the parent stack (lazily, on first parent-token hit) and reads
 	// outputs via `GetOutputDetails` + `internals.UnsafeAwaitOutput`.
 	//
-	// stackName may carry an env suffix (`forge-conductor--staging`)
+	// stackName may carry an env suffix (`myservice--staging`)
 	// in child-stack contexts; the Env field strips that so
 	// `${env}` is the clean environment name.
 	envName := ""
@@ -1718,7 +1719,7 @@ func (b *preEnginePluginBundle) dispatchComponentTemplate(
 	// unchanged. Guarded by `params.ComputeContext != nil` so in-tree
 	// template dispatch without a collector keeps working.
 	//
-	// Fix 2 from forge/docs/design/2026-11-15/plugin-preprovision-rpc/.
+	// Fix 2 from the plugin-preprovision-rpc design notes.
 	// The consumer pass runs FIRST, so a key published for this consumer
 	// specifically (`${resource:my-notifier.token}`, whose value carries
 	// this component's own tenant claim) wins over anything the shared
@@ -1821,8 +1822,8 @@ func (b *preEnginePluginBundle) dispatchComponentTemplate(
 	// `cfg.Domain`, and the template would try to call
 	// `params.Registrar.ProvisionDomainForEndpoint` inside the plugin
 	// subprocess — where `params.Registrar` is nil over the plugin bus.
-	// Live-caught 2026-11-17 on backup-smoke-tier4 provision-preview
-	// run 44114692253 (nil-deref at sc-plugin-aws aws_lambda.go:548).
+	// Live-caught 2026-11-17 on a smoke-stack provision preview
+	// (nil-deref at sc-plugin-aws aws_lambda.go:548).
 	// SC core wires the DNS itself after dispatch, below, using its
 	// own real `params.Registrar`.
 	var componentIngressHost string
@@ -1869,9 +1870,9 @@ func (b *preEnginePluginBundle) dispatchComponentTemplate(
 	}
 
 	// Post-dispatch DNS wire for plugin-dispatched Components whose
-	// Component declared `ingress.hostname`. See
-	// forge/docs/design/2026-11-17/component-parent-dns-wiring/
-	// for the architecture + options walk. Short version: the template
+	// Component declared `ingress.hostname`. See the
+	// component-parent-dns-wiring design notes for the architecture +
+	// options walk. Short version: the template
 	// plugin cannot call `params.Registrar` itself (Registrar is nil
 	// across the bus); SC core has the real Registrar here and uses
 	// the endpoint URL the template published via `ComponentEndpointURLKey`
@@ -1948,8 +1949,7 @@ func wireComponentDomain(
 			params.Log.Warn(logCtx,
 				"template plugin did not publish %q for Component %q (hostname=%q); "+
 					"DNS wiring skipped. Bump the template plugin to a version that "+
-					"publishes its endpoint URL; see "+
-					"forge/docs/design/2026-11-17/component-parent-dns-wiring/",
+					"publishes its endpoint URL.",
 				ComponentEndpointURLKey, componentName, hostname)
 		}
 		return nil

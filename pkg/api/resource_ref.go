@@ -35,7 +35,7 @@ import (
 // string. An output only a human can carry between two resources is a missing edge
 // in the dependency graph, not a configuration style.
 //
-// See forge/docs/roadmap/items/sc-k3s-caddy-needs-literal-kubeconfig.md.
+// See roadmap item sc-k3s-caddy-needs-literal-kubeconfig.
 type ResourceRef struct {
 	// ResourceName is the sibling resource, named exactly as the `resources:`
 	// block of server.yaml names it.

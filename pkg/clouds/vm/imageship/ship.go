@@ -18,7 +18,7 @@
 // Caddy in front of it both ship a distroless or alpine root. One stream also means
 // one `docker load`, one SSH connection and one compressor warm-up.
 //
-// See forge/docs/design/2026-10-13/sc-russia-market-readiness/compose-on-vm.md.
+// See the sc-russia-market-readiness design notes, compose-on-vm.
 package imageship
 
 import (

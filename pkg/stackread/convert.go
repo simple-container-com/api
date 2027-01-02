@@ -75,7 +75,7 @@ func convertStackConfigViaPlugin(ctx context.Context, pluginName string, req api
 		// shim). SC core treats this as "plugin cannot answer yet" and
 		// falls through to the pre-A2 cloud*ConverterMapping path.
 		// Standing rule from the 2026-11-02 ConvertStackConfig fleet
-		// break (forge/docs/roadmap/items/sc-convertstackconfig-unimplemented-breaks-every-deploy.md):
+		// break (roadmap item sc-convertstackconfig-unimplemented-breaks-every-deploy):
 		// new RPCs on SCCloudPlugin must be additive by construction,
 		// not discipline.
 		//

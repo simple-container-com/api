@@ -227,7 +227,7 @@ sc secrets hide                                  # encrypt in place
 See [Secrets Management](secrets-management.md) for recipient types,
 rotation, and the two-profile model (`default` for local, `github` for
 CI). An agent driving this guide MUST run both commands before any
-staging step; `sc-init-secrets` (in `forge-conductor`'s skill set)
+staging step; `sc-init-secrets` (in the Simple Forge agent skill set)
 encodes the same invariant for Simple Forge runs.
 
 ## Command Usage

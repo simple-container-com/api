@@ -283,7 +283,7 @@ func TestComponentRawFromComputeProcessRequest_RejectsMalformedJson(t *testing.T
 // does `lo.If(deployParams.Version != "", …).Else("latest")`, so every
 // plugin-deployed image was built with `VERSION=latest` and any
 // Dockerfile doing `-ldflags "-X main.version=${VERSION}"` baked the
-// string "latest". Live-caught 2026-11-19 on forge-storage, whose
+// string "latest". Live-caught 2026-11-19 on a deployed service, whose
 // /healthz reported "latest" while the same run's log printed
 // `Deploy version: 2026.11.19-fecb8f8`.
 func TestResourceInputForComputeProcess_CarriesDeployVersion(t *testing.T) {
