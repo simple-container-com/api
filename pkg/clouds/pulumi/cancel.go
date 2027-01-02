@@ -31,6 +31,11 @@ func (p *pulumi) CancelStack(ctx context.Context, cfg *api.ConfigFile, stack api
 	defer p.closePreEnginePlugins()
 
 	if params.Environment != "" && params.StackName != "" {
+		// As in deploy: the environments of a stack share the secrets provider of
+		// the base stack. Without it, login provisions a new one for the child.
+		if _, err := p.selectStack(ctx, cfg, stack); err != nil {
+			return errors.Wrapf(err, "failed to get parent stack %q", stack.Name)
+		}
 		stack = toChildStack(stack, params)
 	}
 	_, err := p.selectStack(ctx, cfg, stack)
