@@ -617,7 +617,7 @@ func TestEnsureDiffAcceptable(t *testing.T) {
 		c, _, cleanup := newTestCryptor(t)
 		defer cleanup()
 		ci := c.(*cryptor)
-		Expect(ci.ensureDiffAcceptable("f", []byte("a"), []byte("b"), true)).To(Succeed())
+		Expect(ci.ensureDiffAcceptable("f", []byte("a"), []byte("b"), true, DiffLines)).To(Succeed())
 	})
 
 	t.Run("identical content returns nil without prompting", func(t *testing.T) {
@@ -625,7 +625,7 @@ func TestEnsureDiffAcceptable(t *testing.T) {
 		c, _, cleanup := newTestCryptor(t)
 		defer cleanup()
 		ci := c.(*cryptor)
-		Expect(ci.ensureDiffAcceptable("f", []byte("same\ncontent"), []byte("same\ncontent"), false)).To(Succeed())
+		Expect(ci.ensureDiffAcceptable("f", []byte("same\ncontent"), []byte("same\ncontent"), false, DiffLines)).To(Succeed())
 	})
 
 	t.Run("user rejects the diff", func(t *testing.T) {
@@ -652,7 +652,7 @@ func TestEnsureDiffAcceptable(t *testing.T) {
 		Expect(err).ToNot(HaveOccurred())
 		ci := c.(*cryptor)
 
-		err = ci.ensureDiffAcceptable("f", []byte("old line"), []byte("new line"), false)
+		err = ci.ensureDiffAcceptable("f", []byte("old line"), []byte("new line"), false, DiffLines)
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("not accepted"))
 	})
@@ -681,7 +681,7 @@ func TestEnsureDiffAcceptable(t *testing.T) {
 		Expect(err).ToNot(HaveOccurred())
 		ci := c.(*cryptor)
 
-		err = ci.ensureDiffAcceptable("f", []byte("old line"), []byte("new line"), false)
+		err = ci.ensureDiffAcceptable("f", []byte("old line"), []byte("new line"), false, DiffLines)
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("after 3 attempts"))
 	})

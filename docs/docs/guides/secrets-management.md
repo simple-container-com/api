@@ -326,15 +326,18 @@ sc secrets reveal --verbose
 
 ### Running `add`/`reveal`/`allow`/`disallow` from a coding agent
 
-Without `--force`, `sc secrets add`, `sc secrets reveal`, `sc secrets allow` and
-`sc secrets disallow` all print a line-by-line diff of the **decrypted** file to
-the console and then wait for `do you accept changes [Y/N]?`. That is fine at a
-human terminal and wrong inside an AI coding agent: the diff puts the secret
-values into the agent's transcript, and no one is there to answer the prompt.
+Without `--force`, `sc secrets add` and `sc secrets reveal` print a line-by-line
+diff of the **decrypted** file to the console and then wait for
+`do you accept changes [Y/N]?`. That is fine at a human terminal and wrong inside
+an AI coding agent: the diff puts the secret values into the agent's transcript,
+and no one is there to answer the prompt.
 
-`allow` and `disallow` reach that diff twice over — they reveal every registry
-file and then re-encrypt it with the new recipient list, and each half checks
-the diff independently.
+`sc secrets allow` and `sc secrets disallow` reach that confirmation twice over —
+they reveal every registry file and then re-encrypt it with the new recipient
+list, and each half checks the diff independently. Neither of them changes file
+**content**, though, so since v2027.01 they print only the names of the files
+whose worktree copy has drifted, plus how many lines changed, and never the lines
+themselves. Pass `--show-diff` if you do want the plaintext lines.
 
 So when `sc` detects a Claude Code session (`CLAUDECODE`,
 `CLAUDE_CODE_ENTRYPOINT` or `CLAUDE_CODE_SESSION_ID` in the environment) and
@@ -347,7 +350,7 @@ session detected (CLAUDECODE is set). ... Re-run non-interactively:
 sc secrets reveal --force
 ```
 
-Pass `-F`/`--force` to run non-interactively — the diff is never produced and
+Pass `-F`/`--force` to run non-interactively — no diff is produced at all and
 the change is accepted as-is:
 
 ```shell
@@ -380,8 +383,11 @@ sc secrets allow --profile github "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQ... use
 sc secrets allow "$(cat ~/.ssh/id_rsa.pub)"
 sc secrets allow "$(cat /path/to/teammate.pub)"
 
-# Allow without the plaintext diff and the [Y/N] prompt (CI, scripts, agents)
+# Allow without any diff and without the [Y/N] prompt (CI, scripts, agents)
 sc secrets allow --force "$(cat /path/to/teammate.pub)"
+
+# Allow and print the changed lines of drifted files in plaintext
+sc secrets allow --show-diff "$(cat /path/to/teammate.pub)"
 ```
 
 **What it does:**
@@ -390,8 +396,10 @@ sc secrets allow --force "$(cat /path/to/teammate.pub)"
 - Re-encrypts all secrets with the new key included
 - Updates team access permissions
 - Requires the actual public key content as argument, not a file path
-- Without `-F`/`--force`, prints the plaintext diff of every changed registry
-  file and waits for `do you accept changes [Y/N]?` — see
+- Without `-F`/`--force`, lists the registry files whose worktree copy has
+  drifted — names and changed-line counts only, no secret content — and waits
+  for `do you accept changes [Y/N]?`. Add `--show-diff` to print the changed
+  lines in plaintext; see
   [Running from a coding agent](#running-addrevealallowdisallow-from-a-coding-agent)
 
 ### `sc secrets disallow`
@@ -414,8 +422,11 @@ sc secrets disallow --profile github "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQ... 
 # Revoke by reading from file (practical example)
 sc secrets disallow "$(cat /path/to/former-teammate.pub)"
 
-# Revoke without the plaintext diff and the [Y/N] prompt (CI, scripts, agents)
+# Revoke without any diff and without the [Y/N] prompt (CI, scripts, agents)
 sc secrets disallow --force "$(cat /path/to/former-teammate.pub)"
+
+# Revoke and print the changed lines of drifted files in plaintext
+sc secrets disallow --show-diff "$(cat /path/to/former-teammate.pub)"
 ```
 
 **What it does:**
@@ -423,8 +434,10 @@ sc secrets disallow --force "$(cat /path/to/former-teammate.pub)"
 - Removes public key from authorized keys list in `.sc/secrets.yaml`
 - Re-encrypts all secrets without the removed key
 - Revokes access permissions
-- Without `-F`/`--force`, prints the plaintext diff of every changed registry
-  file and waits for `do you accept changes [Y/N]?` — see
+- Without `-F`/`--force`, lists the registry files whose worktree copy has
+  drifted — names and changed-line counts only, no secret content — and waits
+  for `do you accept changes [Y/N]?`. Add `--show-diff` to print the changed
+  lines in plaintext; see
   [Running from a coding agent](#running-addrevealallowdisallow-from-a-coding-agent)
 - Requires the actual public key content as argument, not a file path
 

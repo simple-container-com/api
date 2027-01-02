@@ -12,7 +12,10 @@ import (
 )
 
 func NewDisallowCmd(sCmd *secretsCmd) *cobra.Command {
-	var forceDisallow bool
+	var (
+		forceDisallow bool
+		showDiff      bool
+	)
 
 	cmd := &cobra.Command{
 		Use:   "disallow",
@@ -22,14 +25,15 @@ func NewDisallowCmd(sCmd *secretsCmd) *cobra.Command {
 			if err := refuseInteractiveUnderAgent(cmd, "--force", forceDisallow); err != nil {
 				return err
 			}
+			diff := secrets.WithDiffDisplay(diffDisplayFor(showDiff))
 			// Reveal secrets first to ensure we're working with the latest state
-			if err := sCmd.Root.Provisioner.Cryptor().DecryptAll(forceDisallow); err != nil {
+			if err := sCmd.Root.Provisioner.Cryptor().DecryptAll(forceDisallow, diff); err != nil {
 				return err
 			}
 			// Several keys may be revoked in one go — the documented form. Each
 			// revocation re-encrypts the whole registry, so they cannot be batched.
 			for _, pubKey := range args {
-				if err := sCmd.Root.Provisioner.Cryptor().RemovePublicKey(pubKey, forceDisallow); err != nil {
+				if err := sCmd.Root.Provisioner.Cryptor().RemovePublicKey(pubKey, forceDisallow, diff); err != nil {
 					return err
 				}
 			}
@@ -48,9 +52,12 @@ func NewDisallowCmd(sCmd *secretsCmd) *cobra.Command {
 		},
 	}
 	// Revoking a key reveals and re-encrypts every registry file exactly like
-	// `allow` does, so the same plaintext diff + [Y/N] prompt is on the path.
-	// --force accepts those changes without printing or prompting.
+	// `allow` does, and changes content just as little, so it gets the same
+	// files-only default: names and changed-line counts, no plaintext.
+	// --show-diff prints the lines; --force accepts without either.
 	cmd.Flags().BoolVarP(&forceDisallow, "force", "F", forceDisallow,
 		"Accept secret file changes without printing a diff or prompting (default: false)")
+	cmd.Flags().BoolVar(&showDiff, "show-diff", showDiff,
+		"Print the changed lines of drifted secret files in plaintext, not just their names (default: false)")
 	return cmd
 }

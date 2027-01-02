@@ -85,7 +85,7 @@ func (c *cryptor) AddFile(filePath string, forceChanged bool) error {
 	return nil
 }
 
-func (c *cryptor) RemovePublicKey(pubKey string, forceChanged bool) error {
+func (c *cryptor) RemovePublicKey(pubKey string, forceChanged bool, opts ...DiffOption) error {
 	defer c.withWriteLock()()
 
 	normalizedKey := TrimPubKey(pubKey)
@@ -94,7 +94,7 @@ func (c *cryptor) RemovePublicKey(pubKey string, forceChanged bool) error {
 	}
 
 	delete(c.secrets.Secrets, normalizedKey)
-	err := c.EncryptChanged(true, forceChanged)
+	err := c.encryptChanged(true, forceChanged, resolveDiffDisplay(opts...))
 	if err != nil {
 		return err
 	}
@@ -111,13 +111,13 @@ func (c *cryptor) GetKnownPublicKeys() []string {
 	return lo.Keys(c.secrets.Secrets)
 }
 
-func (c *cryptor) AddPublicKey(pubKey string, forceChanged bool) error {
+func (c *cryptor) AddPublicKey(pubKey string, forceChanged bool, opts ...DiffOption) error {
 	defer c.withWriteLock()()
 	if err := c.initData(); err != nil {
 		return err
 	}
 	c.secrets.Secrets[TrimPubKey(pubKey)] = EncryptedSecrets{}
-	err := c.EncryptChanged(true, forceChanged)
+	err := c.encryptChanged(true, forceChanged, resolveDiffDisplay(opts...))
 	if err != nil {
 		return err
 	}
@@ -208,8 +208,10 @@ func (c *cryptor) MarshalSecretsFile() error {
 	return nil
 }
 
-func (c *cryptor) DecryptAll(forceChanged bool) error {
+func (c *cryptor) DecryptAll(forceChanged bool, opts ...DiffOption) error {
 	defer c.withReadLock()()
+
+	display := resolveDiffDisplay(opts...)
 
 	if c.currentPublicKey == "" {
 		return errors.New("public key is not configured")
@@ -225,11 +227,18 @@ func (c *cryptor) DecryptAll(forceChanged bool) error {
 
 	revealedCount := 0
 	for _, sFile := range c.secrets.Secrets[normalizedCurrentKey].Files {
-		if _, err := c.decryptSecretDataToFile(sFile.EncryptedData, sFile.Path, forceChanged); err != nil {
+		content, err := c.decryptSecretDataToFile(sFile.EncryptedData, sFile.Path, forceChanged, display)
+		if err != nil {
 			return errors.Wrapf(err, "failed to decrypt secret file %q with configured public key %q", sFile.Path, normalizedCurrentKey)
 		}
 		revealedCount++
 		c.consoleWriter.Println(color.GreenFmt("revealed"), color.MagentaFmt("%s", sFile.Path))
+		// Warn rather than fail on the way OUT. Encryption is where this is
+		// refused (see encryptChanged); by the time a file is being revealed the
+		// key is already stored, and refusing here would block the only route to
+		// inspecting and removing it. Fingerprints only — the key material must
+		// not reach the console.
+		c.warnRecipientPrivateKeys(sFile.Path, content)
 	}
 
 	if revealedCount > 0 {
@@ -241,7 +250,15 @@ func (c *cryptor) DecryptAll(forceChanged bool) error {
 	return nil
 }
 
+// EncryptChanged re-encrypts the registry, printing a line-by-line diff of any
+// file whose worktree copy has drifted and prompting for acceptance. Callers
+// whose subject is the recipient list rather than the file content want
+// AddPublicKey/RemovePublicKey with WithDiffDisplay(DiffFilesOnly) instead.
 func (c *cryptor) EncryptChanged(force bool, forceChanged bool) error {
+	return c.encryptChanged(force, forceChanged, DiffLines)
+}
+
+func (c *cryptor) encryptChanged(force bool, forceChanged bool, display DiffDisplay) error {
 	// Normalize the current public key to ensure it matches how keys are stored in secrets map
 	normalizedCurrentKey := TrimPubKey(c.currentPublicKey)
 
@@ -262,6 +279,14 @@ func (c *cryptor) EncryptChanged(force bool, forceChanged bool) error {
 		if err != nil {
 			return errors.Wrapf(err, "failed to read secret file %q", relFilePath)
 		}
+		// Fail closed BEFORE anything is encrypted or written: a file that holds
+		// the private key of one of this registry's own recipients escalates
+		// every other recipient into that key, and revoking the recipient later
+		// does nothing about the copy already in the blob and in Git history
+		// (incident 2027-01-01, postmortem item 3).
+		if matches := findRecipientPrivateKeys(relFilePath, secretData, lo.Keys(c.secrets.Secrets)); len(matches) > 0 {
+			return recipientPrivateKeyError(matches)
+		}
 		secrets := c.secrets.Secrets[normalizedCurrentKey]
 
 		currentContent, _ := c.decryptSecretData(secrets.GetEncryptedContent(relFilePath))
@@ -280,7 +305,7 @@ func (c *cryptor) EncryptChanged(force bool, forceChanged bool) error {
 			}
 
 			if accepted := acceptedChanges[sFile.Path]; !accepted {
-				if err := c.ensureDiffAcceptable(sFile.Path, currentContent, secretData, forceChanged); err != nil {
+				if err := c.ensureDiffAcceptable(sFile.Path, currentContent, secretData, forceChanged, display); err != nil {
 					return errors.Wrapf(err, "diff is not acceptable")
 				}
 				acceptedChanges[sFile.Path] = true
@@ -299,7 +324,7 @@ func (c *cryptor) EncryptChanged(force bool, forceChanged bool) error {
 			return err
 		}
 		if accepted := acceptedChanges[sFile.Path]; !accepted {
-			if err := c.ensureDiffAcceptable(sFile.Path, currentContent, secretData, forceChanged); err != nil {
+			if err := c.ensureDiffAcceptable(sFile.Path, currentContent, secretData, forceChanged, display); err != nil {
 				return errors.Wrapf(err, "diff is not acceptable")
 			}
 		}
@@ -313,7 +338,7 @@ func (c *cryptor) EncryptChanged(force bool, forceChanged bool) error {
 	return nil
 }
 
-func (c *cryptor) ensureDiffAcceptable(fileName string, currentContent, newContent []byte, skipCheck bool) error {
+func (c *cryptor) ensureDiffAcceptable(fileName string, currentContent, newContent []byte, skipCheck bool, display DiffDisplay) error {
 	if skipCheck {
 		return nil
 	}
@@ -342,30 +367,43 @@ func (c *cryptor) ensureDiffAcceptable(fileName string, currentContent, newConte
 		})
 	})
 
-	if len(oldDiffLines) > 0 {
-		c.consoleWriter.Println("================================")
-		c.consoleWriter.Println(color.RedFmt("Lines removed from"), color.MagentaFmt("`%s`", fileName))
-		for _, removedString := range oldDiffLines {
-			c.consoleWriter.Println(
-				color.Red("--"),
-				color.BlueBgFmt("%d\t:", removedString.A),
-				color.RedFmt("%s", removedString.B),
-			)
-		}
-	}
-	if len(newDiffLines) > 0 {
-		c.consoleWriter.Println("================================")
-		c.consoleWriter.Println(color.GreenFmt("Lines added to"), color.MagentaFmt("`%s`", fileName))
-		for _, addedString := range newDiffLines {
-			c.consoleWriter.Println(
-				color.Green("++"),
-				color.BlueBgFmt("%d\t:", addedString.A),
-				color.GreenFmt("%s", addedString.B),
-			)
-		}
-	}
 	if len(oldDiffLines) == 0 && len(newDiffLines) == 0 {
 		return nil
+	}
+
+	if display == DiffFilesOnly {
+		// Counts, not content. The operator still learns that this file drifted
+		// and by how much — which is what the prompt guards — without the
+		// plaintext landing on the terminal or in a CI log.
+		c.consoleWriter.Println("================================")
+		c.consoleWriter.Println(
+			color.YellowFmt("changed"), color.MagentaFmt("`%s`", fileName),
+			color.GreenFmt("+%d", len(newDiffLines)), color.RedFmt("-%d", len(oldDiffLines)),
+		)
+		c.consoleWriter.Println("(content hidden; re-run with --show-diff to print the changed lines)")
+	} else {
+		if len(oldDiffLines) > 0 {
+			c.consoleWriter.Println("================================")
+			c.consoleWriter.Println(color.RedFmt("Lines removed from"), color.MagentaFmt("`%s`", fileName))
+			for _, removedString := range oldDiffLines {
+				c.consoleWriter.Println(
+					color.Red("--"),
+					color.BlueBgFmt("%d\t:", removedString.A),
+					color.RedFmt("%s", removedString.B),
+				)
+			}
+		}
+		if len(newDiffLines) > 0 {
+			c.consoleWriter.Println("================================")
+			c.consoleWriter.Println(color.GreenFmt("Lines added to"), color.MagentaFmt("`%s`", fileName))
+			for _, addedString := range newDiffLines {
+				c.consoleWriter.Println(
+					color.Green("++"),
+					color.BlueBgFmt("%d\t:", addedString.A),
+					color.GreenFmt("%s", addedString.B),
+				)
+			}
+		}
 	}
 	c.consoleWriter.Println("================================")
 	var readString string
@@ -484,7 +522,7 @@ func (c *cryptor) decryptSecretData(encryptedData []string) ([]byte, error) {
 	return decrypted, nil
 }
 
-func (c *cryptor) decryptSecretDataToFile(encryptedData []string, relFilePath string, forceChanged bool) ([]byte, error) {
+func (c *cryptor) decryptSecretDataToFile(encryptedData []string, relFilePath string, forceChanged bool, display DiffDisplay) ([]byte, error) {
 	decrypted, err := c.decryptSecretData(encryptedData)
 	if err != nil {
 		return nil, err
@@ -503,7 +541,7 @@ func (c *cryptor) decryptSecretDataToFile(encryptedData []string, relFilePath st
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to read existed secret file %q", relFilePath)
 		}
-		if err := c.ensureDiffAcceptable(relFilePath, currentContent, decrypted, forceChanged); err != nil {
+		if err := c.ensureDiffAcceptable(relFilePath, currentContent, decrypted, forceChanged, display); err != nil {
 			return nil, errors.Wrapf(err, "changes are not accepted")
 		}
 		file, err = c.gitRepo.OpenFile(relFilePath, os.O_TRUNC|os.O_CREATE|os.O_WRONLY, fs.ModePerm)
