@@ -197,7 +197,7 @@ func (p *pulumi) loadPreEnginePluginsVariant(ctx context.Context, stack api.Stac
 	// until login() runs, which happens after this.
 	if pCfg, ok := stack.Server.Provisioner.Config.Config.(*ProvisionerConfig); ok {
 		if fn, ok := pApi.InitSecretsProviderFuncByType[pCfg.SecretsProvider.Type]; ok {
-			url, passphrase, env, err := fn(ctx, p.logger)
+			url, passphrase, env, err := fn(ctx, pCfg.SecretsProvider.Config.Config, p.logger)
 			if err != nil {
 				return errors.Wrapf(err, "plugin secrets-provider init for %q",
 					pCfg.SecretsProvider.Type)
