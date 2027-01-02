@@ -107,31 +107,67 @@ jobs:
           # reason the check lives in its own job at all. Belt and braces.
           needle="$(printf 'Starting Simple Container %s Action: %s' 'GitHub' 'cancel-stack')"
 
+          # Two failures are possible below and they mean opposite things:
+          # the API would not answer (says NOTHING about the digest), or it
+          # answered and the line is absent (the container did not start).
+          # Each loop therefore records which of the two it ended on, so the
+          # final message names the real cause instead of always blaming the
+          # digest. `api_error` holds the last transport failure.
+          api_error=""
+
           job_id=""
           for attempt in 1 2 3 4 5; do
-            matches="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
-              --jq '[.jobs[] | select(.name == env.VERIFY_JOB_NAME) | .id] | @tsv')" || matches=""
-            count="$(printf '%s' "${matches}" | wc -w)"
-            if [ "${count}" -eq 1 ]; then
-              job_id="${matches}"
-              break
+            if matches="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
+              --jq '[.jobs[] | select(.name == env.VERIFY_JOB_NAME) | .id] | @tsv' 2>"${RUNNER_TEMP}/gh-jobs.err")"; then
+              api_error=""
+              count="$(printf '%s' "${matches}" | wc -w)"
+              if [ "${count}" -eq 1 ]; then
+                job_id="${matches}"
+                break
+              fi
+              echo "job lookup returned ${count} matches for '${VERIFY_JOB_NAME}', retrying (${attempt}/5)"
+            else
+              api_error="$(tr -d '\r' < "${RUNNER_TEMP}/gh-jobs.err" | head -3 | tr '\n' ' ')"
+              echo "job lookup call failed: ${api_error} — retrying (${attempt}/5)"
             fi
-            echo "job lookup returned ${count} matches for '${VERIFY_JOB_NAME}', retrying (${attempt}/5)"
             sleep 5
           done
           if [ -z "${job_id}" ]; then
-            echo "::error::could not identify the '${VERIFY_JOB_NAME}' job in this run; if that job was renamed, update VERIFY_JOB_NAME in this step"
+            if [ -n "${api_error}" ]; then
+              echo "::error::could not LIST this run's jobs after 5 attempts: ${api_error}. This says nothing about the digest — the assertion was never made. Check the job's \`actions: read\` permission and the Actions API, then re-run."
+            else
+              echo "::error::the API answered but no job in this run is named '${VERIFY_JOB_NAME}'; if that job was renamed, update VERIFY_JOB_NAME in this step"
+            fi
             exit 1
           fi
 
+          fetched=no
           for attempt in 1 2 3 4 5; do
-            log="$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/${job_id}/logs" 2>/dev/null || true)"
-            if printf '%s' "${log}" | grep -qF "${needle}"; then
-              echo "PASS: the container started from the pinned digest and its entrypoint ran (tag ${VERSION})"
-              exit 0
+            if log="$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/${job_id}/logs" 2>"${RUNNER_TEMP}/gh-logs.err")"; then
+              if printf '%s' "${log}" | grep -qF "${needle}"; then
+                echo "PASS: the container started from the pinned digest and its entrypoint ran (tag ${VERSION})"
+                exit 0
+              fi
+              if [ -n "${log}" ]; then
+                # A non-empty log that lacks the line is the interesting case.
+                # It still gets the remaining attempts, because the tail of a
+                # just-finished job can arrive late.
+                fetched=yes
+                api_error=""
+                echo "log fetched but the startup line is absent, retrying (${attempt}/5)"
+              else
+                # HTTP 200 with nothing in it is not evidence either way.
+                echo "log fetch returned an empty body, retrying (${attempt}/5)"
+              fi
+            else
+              api_error="$(tr -d '\r' < "${RUNNER_TEMP}/gh-logs.err" | head -3 | tr '\n' ' ')"
+              echo "log fetch failed: ${api_error} — retrying (${attempt}/5)"
             fi
-            echo "log not ready or line absent, retrying (${attempt}/5)"
             sleep 5
           done
+          if [ "${fetched}" = no ]; then
+            echo "::error::could not READ the '${VERIFY_JOB_NAME}' job log after 5 attempts${api_error:+: ${api_error}}. This says nothing about the digest — the assertion was never made. Check the job's \`actions: read\` permission and the Actions API, then re-run."
+            exit 1
+          fi
           echo "::error::the entrypoint startup line is absent from the '${VERIFY_JOB_NAME}' log — the runner did not start the container from the pinned digest (tag ${VERSION})"
           exit 1
