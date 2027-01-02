@@ -1,0 +1,79 @@
+name: Verify action image digest
+
+# Post-release check for the digest-pinned wrapper actions (see #713).
+#
+# Started by hand with the release tag as input. It checks out that tag and
+# runs one of the four wrapper actions BY LOCAL PATH, so the `runs.image` it
+# exercises is the `@sha256:<digest>` reference that `publish-git-tag` wrote
+# into the release tree. The pass signal is a line the image's own entrypoint
+# prints at startup, not the step's exit code — with dummy inputs the action
+# fails afterwards, by design, because it has nothing real to act on.
+#
+# This proves the runner accepts and starts the digest reference. It does NOT
+# exercise the marketplace download path: a local action is loaded at step
+# time, whereas a `uses: owner/repo/path@tag` reference is resolved during job
+# setup. The remote-download half is covered separately by whichever consumer
+# workflow first moves to the tag.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release tag to verify (no `v` prefix, e.g. 2027.1.2)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read   # fetch this run's own log for the assertion step
+
+jobs:
+  verify:
+    name: Verify pinned container starts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.version }}
+          persist-credentials: false
+
+      - name: Run cancel-stack from the pinned digest
+        id: start
+        continue-on-error: true
+        uses: ./.github/actions/cancel-stack
+        with:
+          # Required inputs are supplied with inert literals, never secrets.
+          # The entrypoint prints its startup line before it reads either, and
+          # then fails to unmarshal these as a config — before any remote call.
+          stack-name: digest-smoke
+          sc-config: digest-smoke
+        env:
+          VERSION: ${{ inputs.version }}
+
+      - name: Assert the entrypoint line was printed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          # The action step above exits 1 (the entrypoint cannot act on a dummy
+          # config), so this job's verdict is the line it printed first. If the
+          # runner had refused the digest reference, the step would have failed
+          # at image pull and this line would be absent.
+          for attempt in 1 2 3 4 5; do
+            # The run has a single job, so `.jobs[0]` is this one.
+            job_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
+              --jq '.jobs[0].id' 2>/dev/null || true)"
+            if [ -n "${job_id}" ]; then
+              log="$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/${job_id}/logs" 2>/dev/null || true)"
+              if printf '%s' "${log}" | grep -qF 'Starting Simple Container GitHub Action: cancel-stack'; then
+                echo "PASS: container started from the pinned digest (tag ${VERSION})"
+                exit 0
+              fi
+            fi
+            echo "log not ready or line absent, retrying (${attempt}/5)"
+            sleep 5
+          done
+          echo "::error::the entrypoint startup line is absent from the log — the runner did not start the container from the pinned digest (tag ${VERSION})"
+          exit 1
