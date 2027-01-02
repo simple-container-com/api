@@ -1,12 +1,9 @@
 name: Build simple-container in branch
 # GitHub does not pass repository secrets to workflows triggered by fork
 # PRs (only same-repo branches), so the practical attack surface for the
-# rule below is limited to internal collaborators with push access. The
-# PR-validation job requires `secrets.SC_CONFIG` to decrypt the SC config
-# and run integration-style tests against shared infra. Splitting this
-# into a workflow_run-gated secret-using job is the proper fix and is
-# tracked separately; until then this is accepted defense-in-depth risk
-# for trusted contributors.
+# rule below is limited to internal collaborators with push access. The only
+# secrets used here are the Telegram bot token and chat id, in `finalize`.
+# No job reads `secrets.SC_CONFIG`; keep it that way, PR code runs here.
 # nosemgrep: gha-pull-request-uses-non-token-secret
 on:
   workflow_dispatch:
@@ -40,11 +37,9 @@ permissions:
   contents: read
 
 jobs:
-  # Cost gate: Dependabot PRs don't see `secrets.SC_CONFIG` (lives in the
-  # repo-secret namespace, not the `dependabot` one), so build-setup
-  # always fails on them. Worse, this workflow runs on paid Blacksmith
-  # runners — every Dependabot bot PR was burning Blacksmith minutes on
-  # a doomed build. Skip the whole pipeline by default for Dependabot;
+  # Cost gate: this workflow can run on paid Blacksmith runners, and every
+  # Dependabot bot PR was burning minutes there.
+  # Skip the whole pipeline by default for Dependabot;
   # a codeowner adds the `ci-run` label when they want to actually
   # validate a bump (e.g. before merging the consolidated dep PR). All
   # downstream jobs `needs: build-setup`, so they cascade-skip; the
@@ -117,9 +112,6 @@ jobs:
       )
     runs-on: ${{ vars.FORGE_CI_RUNNER && fromJSON(vars.FORGE_CI_RUNNER) || fromJSON('["blacksmith-8vcpu-ubuntu-2204"]') }}
     timeout-minutes: 60
-    outputs:
-      cicd-bot-telegram-token: ${{ steps.telegram-secrets.outputs.cicd-bot-telegram-token }}
-      cicd-bot-telegram-chat-id: ${{ steps.telegram-secrets.outputs.cicd-bot-telegram-chat-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -135,32 +127,10 @@ jobs:
           # we are back on Blacksmith/hosted, where it should behave as before.
           # One variable controls both routing and caching, so a revert is complete.
           cache: ${{ vars.FORGE_CI_RUNNER == '' }}
-      - name: install sc + welder tools
-        uses: simple-container-com/actions/setup-sc-tooling@bfa04ded2bf29f6e84754838f4684ab9df292b42 # main
-        with:
-          # Skip the download when the fleet's rootfs already carries these
-          # exact versions; unset variables = download latest, as before.
-          # Full rationale and the lockstep requirement: push.yaml.
-          sc-version: ${{ vars.FORGE_CI_SC_VERSION }}
-          accept-preinstalled-welder: ${{ vars.FORGE_CI_WELDER_VERSION }}
-      - name: prepare secrets for build
-        run: |
-          cat << EOF > ./.sc/cfg.default.yaml
-          ${{ secrets.SC_CONFIG }}
-          EOF
-          cat << EOF > ./.sc/cfg.test.yaml
-          ${{ secrets.SC_CONFIG }}
-          EOF
-          sc secrets reveal
-      - name: get openai key
-        id: get-openai-key
-        run: |
-          echo "openai-key=$(sc stack secret-get -s dist openai-api-key 2>/dev/null || echo '')" >> $GITHUB_OUTPUT
       # `welder run rebuild` used to run here. It is gone, deliberately: on THIS
       # workflow nothing consumed what it produced.
-      #   - its `bin/sc` was used only by `get telegram secrets` below, and the
-      #     RELEASED sc from setup-sc-tooling already serves that — `get openai
-      #     key` above has always called bare `sc stack secret-get`.
+      #   - its `bin/sc` was used only to read the Telegram credentials, which
+      #     now come from GitHub secrets so that they are masked in the log.
       #   - its `generate-schemas` is redundant with the dedicated step below.
       #   - the `bin-tools` artifact it fed was removed earlier in this PR (no
       #     workflow downloaded it).
@@ -241,13 +211,6 @@ jobs:
           # 2143-package graph; the limit only needs to not be the thing that
           # fails.
           bin/golangci-lint run --fix --timeout 15m -v
-      - name: get telegram secrets
-        id: telegram-secrets
-        run: |
-          # Released `sc` from setup-sc-tooling, not a from-source build — see
-          # the note where `welder run rebuild` was removed.
-          echo "cicd-bot-telegram-token=$(sc stack secret-get -s dist cicd-bot-telegram-token)" >> $GITHUB_OUTPUT
-          echo "cicd-bot-telegram-chat-id=$(sc stack secret-get -s dist cicd-bot-telegram-chat-id)" >> $GITHUB_OUTPUT
 
   build-platforms:
     name: Build sc for ${{ matrix.os }}/${{ matrix.arch }}
@@ -499,8 +462,8 @@ jobs:
         continue-on-error: true
         uses: simple-container-com/actions/notify-telegram@bfa04ded2bf29f6e84754838f4684ab9df292b42 # main
         with:
-          chat-id:   ${{ needs.build-setup.outputs.cicd-bot-telegram-chat-id }}
-          token:     ${{ needs.build-setup.outputs.cicd-bot-telegram-token }}
+          chat-id:   ${{ secrets.CICD_BOT_TELEGRAM_CHAT_ID }}
+          token:     ${{ secrets.CICD_BOT_TELEGRAM_TOKEN }}
           text:      '✅ CI passed: '
           link-url:  ${{ github.event.pull_request.html_url || format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
           link-text: "${{ github.event.pull_request.title && format('PR #{0}: {1}', github.event.pull_request.number, github.event.pull_request.title) || github.workflow }}"
@@ -510,8 +473,8 @@ jobs:
         continue-on-error: true
         uses: simple-container-com/actions/notify-telegram@bfa04ded2bf29f6e84754838f4684ab9df292b42 # main
         with:
-          chat-id:   ${{ needs.build-setup.outputs.cicd-bot-telegram-chat-id }}
-          token:     ${{ needs.build-setup.outputs.cicd-bot-telegram-token }}
+          chat-id:   ${{ secrets.CICD_BOT_TELEGRAM_CHAT_ID }}
+          token:     ${{ secrets.CICD_BOT_TELEGRAM_TOKEN }}
           text:      '❗ CI failed: '
           link-url:  ${{ github.event.pull_request.html_url || format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
           link-text: "${{ github.event.pull_request.title && format('PR #{0}: {1}', github.event.pull_request.number, github.event.pull_request.title) || github.workflow }}"
