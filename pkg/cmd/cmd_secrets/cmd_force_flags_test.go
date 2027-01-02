@@ -84,27 +84,43 @@ func TestPublicKeyCommandsRequireAtLeastOneKey(t *testing.T) {
 type recordingCryptor struct {
 	secrets.Cryptor
 
-	decryptAllForce []bool
-	added           []string
-	addedForce      []bool
-	removed         []string
-	removedForce    []bool
+	decryptAllForce   []bool
+	decryptAllDisplay []secrets.DiffDisplay
+	added             []string
+	addedForce        []bool
+	addedDisplay      []secrets.DiffDisplay
+	removed           []string
+	removedForce      []bool
+	removedDisplay    []secrets.DiffDisplay
 }
 
-func (c *recordingCryptor) DecryptAll(forceChanged bool) error {
+// appliedDisplay resolves the options the command passed, the same way the
+// cryptor does: DiffOption is an exported func type, so a test can fold it.
+func appliedDisplay(opts []secrets.DiffOption) secrets.DiffDisplay {
+	display := secrets.DiffLines
+	for _, opt := range opts {
+		opt(&display)
+	}
+	return display
+}
+
+func (c *recordingCryptor) DecryptAll(forceChanged bool, opts ...secrets.DiffOption) error {
 	c.decryptAllForce = append(c.decryptAllForce, forceChanged)
+	c.decryptAllDisplay = append(c.decryptAllDisplay, appliedDisplay(opts))
 	return nil
 }
 
-func (c *recordingCryptor) AddPublicKey(pubKey string, forceChanged bool) error {
+func (c *recordingCryptor) AddPublicKey(pubKey string, forceChanged bool, opts ...secrets.DiffOption) error {
 	c.added = append(c.added, pubKey)
 	c.addedForce = append(c.addedForce, forceChanged)
+	c.addedDisplay = append(c.addedDisplay, appliedDisplay(opts))
 	return nil
 }
 
-func (c *recordingCryptor) RemovePublicKey(pubKey string, forceChanged bool) error {
+func (c *recordingCryptor) RemovePublicKey(pubKey string, forceChanged bool, opts ...secrets.DiffOption) error {
 	c.removed = append(c.removed, pubKey)
 	c.removedForce = append(c.removedForce, forceChanged)
+	c.removedDisplay = append(c.removedDisplay, appliedDisplay(opts))
 	return nil
 }
 
