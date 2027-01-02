@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-git/go-billy/v5"
 	"github.com/go-git/go-billy/v5/osfs"
+	"github.com/go-git/go-billy/v5/util"
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/cache"
@@ -33,6 +34,8 @@ type Repo interface {
 	InitOrOpen(wd string, opts ...Option) error
 
 	OpenFile(filePath string, flag int, perm os.FileMode) (billy.File, error)
+	// WriteFileAtomic replaces filePath with data, or leaves it as it was.
+	WriteFileAtomic(filePath string, data []byte) error
 	CreateFile(filePath string) (billy.File, error)
 
 	CopyFile(fromPath, toPath string) error
@@ -83,6 +86,65 @@ func (r *repo) OpenFile(filePath string, flag int, perm os.FileMode) (billy.File
 		return osfs.New("/").OpenFile(rPath, flag, perm)
 	}
 	return r.wdFs.OpenFile(rPath, flag, perm)
+}
+
+// WriteFileAtomic writes data to a temporary file next to filePath and renames
+// it over filePath, so a failed write leaves the old content in place. The
+// mode of an existing file is kept. A symlink is written through, in place.
+func (r *repo) WriteFileAtomic(filePath string, data []byte) error {
+	rPath, err := path_util.ReplaceTildeWithHome(filePath)
+	if err != nil {
+		return errors.Wrapf(err, "failed to replace path %q with home", filePath)
+	}
+	fs := r.wdFs
+	if path.IsAbs(rPath) {
+		fs = osfs.New("/")
+	}
+	mode := os.FileMode(0o644)
+	if info, err := fs.Lstat(rPath); err == nil {
+		if info.Mode()&os.ModeSymlink != 0 {
+			return writeInPlace(fs, rPath, data)
+		}
+		mode = info.Mode().Perm()
+	}
+
+	tmp, err := util.TempFile(fs, path.Dir(rPath), "."+path.Base(rPath)+".tmp-")
+	if err != nil {
+		return errors.Wrapf(err, "failed to create a temporary file for %q", filePath)
+	}
+	tmpName := tmp.Name()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		_ = fs.Remove(tmpName)
+		return errors.Wrapf(err, "failed to write %q", filePath)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = fs.Remove(tmpName)
+		return errors.Wrapf(err, "failed to write %q", filePath)
+	}
+	if ch, ok := fs.(billy.Change); ok {
+		if err := ch.Chmod(tmpName, mode); err != nil {
+			_ = fs.Remove(tmpName)
+			return errors.Wrapf(err, "failed to set the mode of %q", filePath)
+		}
+	}
+	if err := fs.Rename(tmpName, rPath); err != nil {
+		_ = fs.Remove(tmpName)
+		return errors.Wrapf(err, "failed to replace %q", filePath)
+	}
+	return nil
+}
+
+func writeInPlace(fs billy.Filesystem, rPath string, data []byte) error {
+	file, err := fs.OpenFile(rPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := file.Write(data); err != nil {
+		_ = file.Close()
+		return errors.Wrapf(err, "failed to write %q", rPath)
+	}
+	return file.Close()
 }
 
 func New(opts ...Option) (Repo, error) {

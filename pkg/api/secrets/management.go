@@ -247,16 +247,7 @@ func (c *cryptor) MarshalSecretsFile() error {
 	if err != nil {
 		return errors.Wrapf(err, "failed to marshal secrets")
 	}
-	var file billy.File
-	file, err = c.gitRepo.OpenFile(secretsFilePath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, os.ModePerm)
-	if err != nil {
-		return err
-	}
-	if file == nil {
-		return errors.New("file is nil")
-	}
-	defer func() { _ = file.Close() }()
-	if _, err := file.Write(bytes); err != nil {
+	if err := c.gitRepo.WriteFileAtomic(secretsFilePath, bytes); err != nil {
 		return errors.Wrapf(err, "failed to write secrets file %q", secretsFilePath)
 	}
 	return nil
